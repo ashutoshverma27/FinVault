@@ -42,16 +42,19 @@ object GmailSync {
     private const val KEY_BACKLOG_STARTED = "backlog_started_seconds"
     private const val KEY_PAGE_TOKEN = "page_token"
 
-    private const val QUERY =
-        "(debited OR credited OR spent OR \"has been used\" OR refund OR refunded OR \"transaction alert\" OR txn OR \"payment received\" OR UPI) " +
-                "-category:promotions -category:social"
+    /**
+     * Whole mailbox (Inbox, archived, all labels and categories), excluding Spam
+     * and Trash. No keyword filter: the parser decides what is a transaction, so
+     * alerts worded differently (e.g. "NEFT credit", "salary deposited") aren't missed.
+     */
+    private const val QUERY = "-in:spam -in:trash"
 
     val request: AuthorizationRequest =
         AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).build()
 
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_SYNC_VERSION = "sync_version"
-    private const val SYNC_VERSION = 3
+    private const val SYNC_VERSION = 4
     private const val KEY_LAST_SCANNED = "last_scanned"
     private const val KEY_LAST_DETECTED = "last_detected"
     private const val KEY_TOTAL_SCANNED = "total_scanned"

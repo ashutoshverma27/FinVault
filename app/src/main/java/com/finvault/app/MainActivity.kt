@@ -326,7 +326,12 @@ private fun FinVaultApp(
                         contentPadding = padding,
                         onImportCas = { uri, password ->
                             portfolioViewModel.importCas(uri, password) { result ->
-                                result.onSuccess { notify("Imported ${it.mutualFunds} funds and ${it.stocks} stocks") }
+                                result.onSuccess {
+                                    notify(
+                                        "Imported ${it.mutualFunds} funds and ${it.stocks} stocks" +
+                                                if (it.unreadableStocks > 0) " · ${it.unreadableStocks} stocks couldn't be read" else ""
+                                    )
+                                }
                                     .onFailure {
                                         notify(
                                             if (it is com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException) "Wrong CAS password"

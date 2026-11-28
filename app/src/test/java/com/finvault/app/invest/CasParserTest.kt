@@ -73,4 +73,36 @@ class CasParserTest {
         val prices = NseBhavcopy.parseCsv(csv)
         assertEquals(1255.65, prices.getValue("INE002A01018").price, 0.0001)
     }
+
+    @Test
+    fun cdslCas_wrappedRows_faceValues_andPortfolioTotal() {
+        val text = """
+            HOLDING STATEMENT AS ON 31-10-2026
+            ISIN Security Current Bal Frozen Bal Pledge Bal Pledge Setup Bal Free Bal Market Price / Face Value Value (₹)
+            GROWW AM LTD#GROWW MF-
+            INF666M01JJ6 GROWW NIFTY INDIA RAILWAYS 407.000 -- -- -- 407.000 24.9200 10,142.44
+            PSU ETF
+            HINDUSTAN COPPER LIMITED
+            INE531E01026 EQUITY SHARES OF RS. 5/- 10.000 -- -- -- 10.000 400.9500 4,009.50
+            AFTER CAPITAL REDUCTION
+            MISHTANN FOODS
+            INE094S01041 LIMITED#NEW EQUITY SHARES 750.000 -- -- -- 750.000 2.8700 2,152.50
+            FACE VALUE RE. 1/- AFTER SUB
+            DIVISION
+            WIPRO EQUITY SHARES - NEW
+            INE075A01022 EQUITY SHARES OF RS. 2/- 33.000 -- -- -- 33.000 198.0000 6,534.00
+            AFTER SPLIT
+            Portfolio Value ₹ 94,454.94 as on 31-10-2026
+            DP Name : UPSTOX SECURITIES PRIVATE LIMITED
+        """.trimIndent()
+        val h = CasParser.parse(text).associateBy { it.isin }
+        assertEquals(407.0, h.getValue("INF666M01JJ6").units, 0.001)
+        assertEquals(10.0, h.getValue("INE531E01026").units, 0.001)
+        assertEquals(400.95, h.getValue("INE531E01026").price, 0.0001)
+        assertEquals("STOCK", h.getValue("INE531E01026").assetType)
+        assertEquals(750.0, h.getValue("INE094S01041").units, 0.001)
+        assertEquals(2.87, h.getValue("INE094S01041").price, 0.0001)
+        assertEquals(33.0, h.getValue("INE075A01022").units, 0.001)
+        assertEquals("31-10-2026", h.getValue("INE075A01022").priceDate)
+    }
 }

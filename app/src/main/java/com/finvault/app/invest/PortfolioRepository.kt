@@ -12,7 +12,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
-data class CasImportResult(val mutualFunds: Int, val stocks: Int)
+data class CasImportResult(
+    val mutualFunds: Int,
+    val stocks: Int,
+    /** Stock ISINs seen in the PDF whose quantity couldn't be read. */
+    val unreadableStocks: Int = 0
+)
 
 class PortfolioRepository(private val context: Context) {
 
@@ -61,7 +66,12 @@ class PortfolioRepository(private val context: Context) {
         }
         // Bring prices up to today straight away; ignore network failures here.
         runCatching { refreshPrices() }
-        CasImportResult(holdings.count { it.assetType == "MF" }, holdings.count { it.assetType == "STOCK" })
+        val stocks = holdings.count { it.assetType == "STOCK" }
+        CasImportResult(
+            mutualFunds = holdings.count { it.assetType == "MF" },
+            stocks = stocks,
+            unreadableStocks = (CasParser.stockIsinCount(text) - stocks).coerceAtLeast(0)
+        )
     }
 
     /**
@@ -76,14 +86,16 @@ class PortfolioRepository(private val context: Context) {
         val nav = if (holdings.any { it.assetType == "MF" }) {
             runCatching { AmfiNav.fetch() }.onFailure { errors += "AMFI NAV: ${it.message}" }.getOrDefault(emptyMap())
         } else emptyMap()
-        val stocks = if (holdings.any { it.assetType == "STOCK" }) {
+        // Demat ETFs have "INF" ISINs: NSE closing price, falling back to AMFI NAV.
+        val stocks = if (holdings.any { it.assetType == "STOCK" || it.source.contains("CDSL") || it.source.contains("NSDL") }) {
             runCatching { NseBhavcopy.fetchLatest() }.onFailure { errors += "NSE prices: ${it.message}" }.getOrDefault(emptyMap())
                 .also { if (it.isEmpty()) errors += "NSE prices: no bhavcopy for the last 7 days" }
         } else emptyMap()
 
         var priced = 0
         holdings.forEach { holding ->
-            val quote = (if (holding.assetType == "MF") nav else stocks)[holding.isin] ?: return@forEach
+            val quote = (if (holding.assetType == "MF") nav[holding.isin] ?: stocks[holding.isin] else stocks[holding.isin])
+                ?: return@forEach
             dao.updatePrice(holding.id, quote.price, quote.date, quote.name ?: holding.name)
             priced++
         }

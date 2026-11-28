@@ -30,12 +30,14 @@ object CasParser {
     private val closingUnitsPattern = Regex("""(?i)closing\s+unit\s+balance\s*:?\s*([0-9][0-9,]*\.?[0-9]*)""")
     private val navPattern = Regex("""(?i)\bNAV\s+on\s+([0-9]{1,2}[-/ ][A-Za-z0-9]{2,3}[-/ ][0-9]{2,4})\s*:?\s*(?:INR|Rs\.?|₹)?\s*([0-9][0-9,]*\.?[0-9]*)""")
     private val numberPattern = Regex("""(?<![A-Za-z0-9])([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)(?![A-Za-z0-9])""")
+    private val asOnPattern = Regex("""(?i)\bas on\s+([0-9]{1,2}[-/ ](?:[A-Za-z]{3}|[0-9]{2})[-/ ][0-9]{4})""")
+    private val rowEndPattern = Regex("""(?i)portfolio value|dp name|total value|grand total|\bpage \d|statement of|holding statement""")
     private val datePattern = Regex("""\b([0-9]{1,2}[-/ ](?:[A-Za-z]{3}|[0-9]{2})[-/ ][0-9]{4})\b""")
 
     fun parse(text: String): List<CasHolding> {
         val detailed = parseDetailedMf(text)
         val rows = parseRows(text).filter { row -> detailed.none { it.isin == row.isin } }
-        return merge(detailed + rows)
+        return merge(detailed) + rows.filter { it.units > 0.0005 }
     }
 
     /** Same ISIN in several folios / demat accounts: add the units up. */
@@ -82,26 +84,50 @@ object CasParser {
         return name.take(80)
     }
 
-    /** Rows like "INE002A01018 RELIANCE INDUSTRIES LTD 10 1,234.50 12,345.00". */
+    /**
+     * Holding rows from NSDL / CDSL / summary statements, e.g.
+     * "INE002A01018 RELIANCE INDUSTRIES LTD 10.00 10 1,234.50 12,345.00".
+     * PDF text often wraps a row over several lines or puts the ISIN after the
+     * name, so each holding is read from its ISIN up to the next ISIN, ignoring
+     * line breaks. If an ISIN appears more than once (holdings table and a
+     * transactions section), the largest holding row is kept.
+     */
     private fun parseRows(text: String): List<CasHolding> {
-        val result = mutableListOf<CasHolding>()
-        val statementDate = datePattern.find(text)?.groupValues?.get(1).orEmpty()
-        for (rawLine in text.lines()) {
-            val line = rawLine.trim()
-            val isinMatch = isinPattern.find(line) ?: continue
+        val flat = text.replace(Regex("""\s+"""), " ")
+        val statementDate = asOnPattern.find(flat)?.groupValues?.get(1)
+            ?: datePattern.find(flat)?.groupValues?.get(1).orEmpty()
+        val isins = isinPattern.findAll(flat).toList()
+        val best = LinkedHashMap<String, CasHolding>()
+
+        isins.forEachIndexed { i, isinMatch ->
             val isin = isinMatch.value
-            val afterIsin = line.substring(isinMatch.range.last + 1)
-            val numbers = numberPattern.findAll(afterIsin).mapNotNull { toDouble(it.value) }.toList()
-            if (numbers.size < 3) continue
-            val match = quantityTimesPrice(numbers) ?: continue
-            val name = (line.substring(0, isinMatch.range.first) + " " + afterIsin)
-                .replace(numberPattern, " ")
-                .replace(Regex("""[#*|]"""), " ")
+            val start = isinMatch.range.last + 1
+            val end = minOf(isins.getOrNull(i + 1)?.range?.first ?: flat.length, start + 400)
+            if (end <= start) return@forEachIndexed
+            // Stop at the account total / next section so "Portfolio Value ₹ 94,454.94" isn't read as a row value.
+            val window = flat.substring(start, end).let { w ->
+                rowEndPattern.find(w)?.let { w.substring(0, it.range.first) } ?: w
+            }
+            // Face values inside the security name ("RS. 5/-", "RE. 1/-") are not quantities.
+            val numberMatches = numberPattern.findAll(window).filter { m ->
+                !window.startsWith("/-", m.range.last + 1) && !window.startsWith("/", m.range.last + 1)
+            }.toList()
+            if (numberMatches.isEmpty()) return@forEachIndexed
+            val numbers = numberMatches.mapNotNull { toDouble(it.value) }.take(14)
+            if (numbers.size < 3) return@forEachIndexed
+            val match = quantityTimesPrice(numbers) ?: return@forEachIndexed
+
+            // Name: text right after the ISIN, or the text before it if the ISIN column comes last.
+            val after = window.substring(0, numberMatches.first().range.first)
+            val before = flat.substring(maxOf(isins.getOrNull(i - 1)?.range?.last?.plus(1) ?: 0, isinMatch.range.first - 80), isinMatch.range.first).replace(numberPattern, " ")
+            val name = (after.takeIf { it.count(Char::isLetter) >= 3 } ?: before)
+                .replace(Regex("""[#*|:]"""), " ")
                 .replace(Regex("""\s+"""), " ")
                 .trim()
                 .take(80)
                 .ifBlank { isin }
-            result += CasHolding(
+
+            val holding = CasHolding(
                 isin = isin,
                 name = name,
                 assetType = if (isin.startsWith("INF")) "MF" else "STOCK",
@@ -109,9 +135,15 @@ object CasParser {
                 price = match.second,
                 priceDate = statementDate
             )
+            val existing = best[isin]
+            if (existing == null || holding.units * holding.price > existing.units * existing.price) best[isin] = holding
         }
-        return result
+        return best.values.toList()
     }
+
+    /** Equity ISINs present in the text (to tell "no stocks" apart from "stocks not readable"). */
+    fun stockIsinCount(text: String): Int =
+        isinPattern.findAll(text).map { it.value }.filter { it.startsWith("INE") }.distinct().count()
 
     /** Finds quantity and price among the numbers such that quantity x price ~= one of the later values. */
     private fun quantityTimesPrice(numbers: List<Double>): Pair<Double, Double>? {
