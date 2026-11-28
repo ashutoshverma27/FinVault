@@ -401,6 +401,9 @@ interface SmsObservationDao {
     @Query("SELECT * FROM sms_observations WHERE status = 'NEEDS_REVIEW'")
     suspend fun getAllPending(): List<SmsObservationEntity>
 
+    @Query("SELECT * FROM sms_observations WHERE status = :status")
+    suspend fun getByStatus(status: String): List<SmsObservationEntity>
+
     /**
      * Candidates for content-based de-duplication. The live receiver and the
      * inbox scan can see slightly different timestamps for the same message.

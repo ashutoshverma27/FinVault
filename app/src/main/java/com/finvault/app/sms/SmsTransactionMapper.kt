@@ -29,7 +29,7 @@ object SmsTransactionMapper {
         "PNB" to "PNB", "BOB" to "Bank of Baroda", "BARODA" to "Bank of Baroda", "CANARA" to "Canara",
         "CANBNK" to "Canara", "UNION" to "Union Bank", "UBI" to "Union Bank", "FEDERAL" to "Federal",
         "FEDBNK" to "Federal", "RBL" to "RBL", "AUBANK" to "AU Bank", "IDBI" to "IDBI", "CITI" to "Citi",
-        "SCB" to "Standard Chartered", "HSBC" to "HSBC", "PAYTM" to "Paytm Bank", "AIRTEL" to "Airtel Bank",
+        "SCB" to "Standard Chartered", "HSBC" to "HSBC", "PYTMBK" to "Paytm Bank", "PAYTMB" to "Paytm Bank", "AIRBNK" to "Airtel Bank", "AIRTPB" to "Airtel Bank",
         "AMEX" to "Amex", "AMERICANEXPRESS" to "Amex", "SBICARD" to "SBI", "SBICRD" to "SBI", "ONECARD" to "OneCard", "SLICE" to "Slice", "JUPITER" to "Jupiter", "FI" to "Fi"
     )
 

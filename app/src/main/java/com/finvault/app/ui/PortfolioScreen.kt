@@ -153,7 +153,7 @@ fun PortfolioScreen(
                 Column {
                     Button(onClick = { addingMetal = true }, shape = RoundedCornerShape(14.dp)) { Text("Add gold / silver") }
                     Text(
-                        "Live price (updates every minute here): international spot × USD/INR + 6% import duty + 3% GST.",
+                        "Live price, updated every minute here: international spot calibrated to the IBJA Indian benchmark, incl. 3% GST.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -631,6 +631,23 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     }
 
     /**
+     * Removes already-confirmed SMS / email transactions that the current parser
+     * rejects (e.g. merchant "we have received your payment" receipts that were
+     * recorded as income). Returns how many were removed.
+     */
+    suspend fun removeRejectedPostedSms(): Int = withContext(Dispatchers.IO) {
+        var removed = 0
+        database.smsObservationDao().getByStatus("POSTED").forEach { sms ->
+            val plain = runCatching { SmsBodyCrypto.decrypt(sms.body) }.getOrNull() ?: return@forEach
+            if (SmsParser.parse(plain) == null) {
+                removeSmsTransaction(sms.id)
+                removed++
+            }
+        }
+        removed
+    }
+
+    /**
      * Re-checks SMS expenses sitting in "General" against learned rules and
      * the current merchant keywords, and moves them to a better category.
      * Expenses the user put in another category are left alone.

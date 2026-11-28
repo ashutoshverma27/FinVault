@@ -93,6 +93,7 @@ class FinanceViewModel(application: Application) :
                 repository.recategorizeGeneralSmsExpenses()
                 repository.removeEmailDuplicates()
                 repository.mergeDuplicateAccounts()
+                repository.removeRejectedPostedSms()
                 prefs.edit().putInt(KEY_SMS_MAPPING_VERSION, SMS_MAPPING_VERSION).apply()
             } else {
                 // Anything detected while the app was closed goes into the ledger now.
@@ -239,6 +240,6 @@ class FinanceViewModel(application: Application) :
 
     private companion object {
         const val KEY_SMS_MAPPING_VERSION = "sms_mapping_version"
-        const val SMS_MAPPING_VERSION = 6
+        const val SMS_MAPPING_VERSION = 7
     }
 }

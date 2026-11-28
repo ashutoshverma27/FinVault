@@ -98,6 +98,15 @@ object SmsParser {
         """(?i)\b(refund|refunded|reversal|reversed|chargeback)\b"""
     )
 
+    private val merchantReceiptPattern = Regex(
+        """(?i)(we have received|we've received|we received|received your payment|received (?:a |the )?payment (?:of|for)|payment (?:of .{0,30})?(?:has been |is |was )?(?:received|successful|successfully)|thank you for (?:your |the |making )?payment|thanks for (?:your |the )?payment|recharge (?:of .{0,30})?(?:is |was |has been )?(?:successful|done)|successfully recharged|has been recharged|bill payment .{0,40}(?:successful|received)|order (?:is )?(?:placed|confirmed)|booking (?:is )?confirmed)"""
+    )
+
+    /** Wording that does mean money arrived in the user's own account. */
+    private val ownAccountCreditPattern = Regex(
+        """(?i)(credited to|credited in|credited with|is credited|has been credited|deposited (?:in|to)|received in your|in your (?:a/?c|acct|account|bank)|to your (?:a/?c|acct|account|bank)|your (?:a/?c|acct|account) .{0,25}(?:is |has been )?credited)"""
+    )
+
     private val reversalDonePattern = Regex(
         """(?i)\b(reversed|refunded|credited back|has been credited|is credited|amount credited)\b"""
     )
@@ -317,6 +326,15 @@ object SmsParser {
 
         // Marketing messages rarely reference a masked account number.
         if (!hasMaskedAccount && promotionalPattern.containsMatchIn(message)) return null
+
+        // A merchant / biller confirming it received your payment ("We have received a payment
+        // of Rs 589 for your Airtel WiFi", "Recharge successful") is not money in or out of your
+        // account; the bank's own debit alert records the payment. Card bill receipts are kept
+        // (they are the card side of a bill payment).
+        if (merchantReceiptPattern.containsMatchIn(message) &&
+            !ownAccountCreditPattern.containsMatchIn(message) &&
+            !cardBillPaymentPattern.containsMatchIn(message)
+        ) return null
 
         val (amountMinor, fromCurrencySymbol) = extractAmount(message) ?: return null
 

@@ -141,6 +141,29 @@ class PortfolioRepository(private val context: Context) {
         priced
     }
 
+    /**
+     * True when a newer AMFI NAV / NSE close should be out than what holdings have:
+     * AMFI publishes ~9–11 PM IST, NSE bhavcopy ~6 PM IST, on trading days.
+     */
+    suspend fun pricesDue(): Boolean = withContext(Dispatchers.IO) {
+        val ist = java.time.ZoneId.of("Asia/Kolkata")
+        val now = java.time.LocalDateTime.now(ist)
+        fun expected(publishHour: Int): java.time.LocalDate {
+            var day = if (now.hour >= publishHour) now.toLocalDate() else now.toLocalDate().minusDays(1)
+            while (day.dayOfWeek == java.time.DayOfWeek.SATURDAY || day.dayOfWeek == java.time.DayOfWeek.SUNDAY) day = day.minusDays(1)
+            return day
+        }
+        val formats = listOf("dd-MMM-yyyy", "yyyy-MM-dd", "dd-MM-yyyy").map {
+            java.time.format.DateTimeFormatter.ofPattern(it, java.util.Locale.ENGLISH)
+        }
+        fun parse(text: String) = formats.firstNotNullOfOrNull { f -> runCatching { java.time.LocalDate.parse(text.trim(), f) }.getOrNull() }
+        dao.getAll().any { h ->
+            val expected = when (h.assetType) { "MF" -> expected(21); "STOCK" -> expected(18); else -> return@any false }
+            val date = parse(h.priceDate) ?: return@any true
+            date < expected
+        }
+    }
+
     private val prefs = context.getSharedPreferences("finvault_portfolio", Context.MODE_PRIVATE)
 
     fun lastRefreshMillis() = prefs.getLong(KEY_LAST_REFRESH, 0L)

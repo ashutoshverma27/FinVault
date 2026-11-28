@@ -43,8 +43,8 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
 
     /** Called when the Wealth tab opens: refresh if prices are older than 12 hours. */
     fun refreshIfStale(onResult: (Result<Int>) -> Unit) {
-        if (System.currentTimeMillis() - repository.lastRefreshMillis() > 12 * 60 * 60_000L && holdings.value.isNotEmpty()) {
-            refreshPrices(onResult)
+        viewModelScope.launch {
+            if (holdings.value.isNotEmpty() && repository.pricesDue()) refreshPrices(onResult)
         }
     }
 
