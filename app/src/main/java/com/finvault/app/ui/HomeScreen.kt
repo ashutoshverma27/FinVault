@@ -1,5 +1,7 @@
 package com.finvault.app.ui
 
+import com.finvault.app.data.repository.FinVaultRepository
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +58,9 @@ fun HomeScreen(
     onOpenActivity: () -> Unit,
     onOpenSms: () -> Unit,
     onTransactionClick: (TransactionListItem) -> Unit,
-    onAccountClick: (AccountBalance) -> Unit
+    onAccountClick: (AccountBalance) -> Unit,
+    /** Market value of CAS holdings (MF + stocks); 0 if none imported. */
+    holdingsValueMinor: Long = 0L
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -69,7 +73,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item { Greeting() }
-        item { NetWorthCard(balances) }
+        item { NetWorthCard(balances, holdingsValueMinor) }
 
         if (pendingSmsCount > 0) {
             item { SmsReviewBanner(pendingSmsCount, onOpenSms) }
@@ -163,8 +167,15 @@ private fun Greeting() {
 }
 
 @Composable
-private fun NetWorthCard(balances: List<AccountBalance>) {
-    val assets = balances.filter { it.accountType == "ASSET" }.sumOf { it.balanceMinor }
+private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Long) {
+    // SIPs / broker payments are posted to the ledger's Investments account at cost.
+    // Once a CAS is imported, its market value replaces that cost so investments aren't counted twice.
+    val investedAtCost = balances.firstOrNull { it.accountId == FinVaultRepository.INVESTMENTS }?.balanceMinor ?: 0L
+    val investments = if (holdingsValueMinor > 0) holdingsValueMinor else investedAtCost
+    val bankAndCash = balances
+        .filter { it.accountType == "ASSET" && it.accountId != FinVaultRepository.INVESTMENTS }
+        .sumOf { it.balanceMinor }
+    val assets = bankAndCash + investments
     val liabilities = balances.filter { it.accountType == "LIABILITY" }.sumOf { it.balanceMinor }
     val netWorth = assets - liabilities
     val needsBalances = balances.any {
@@ -199,9 +210,20 @@ private fun NetWorthCard(balances: List<AccountBalance>) {
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(20.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MiniStat(Modifier.weight(1f), "Bank, cash & investments", money(assets), FvColors.Mint)
-                    MiniStat(Modifier.weight(1f), "Credit card dues", money(liabilities), FvColors.Coral)
+                Text(
+                    "Assets ${money(assets)} − Liabilities ${money(liabilities)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiniStat(Modifier.weight(1f), "Bank & cash", money(bankAndCash), FvColors.Mint)
+                    MiniStat(
+                        Modifier.weight(1f),
+                        if (holdingsValueMinor > 0) "Investments" else "Invested (cost)",
+                        money(investments), FvColors.Purple
+                    )
+                    MiniStat(Modifier.weight(1f), "Card dues", money(liabilities), FvColors.Coral)
                 }
                 if (needsBalances) {
                     Spacer(Modifier.height(14.dp))
@@ -373,8 +395,12 @@ private fun AccountsRow(balances: List<AccountBalance>, onAccountClick: (Account
 fun SetBalanceDialog(
     account: AccountBalance,
     onDismiss: () -> Unit,
-    onSave: (Long) -> Unit
+    onSave: (Long) -> Unit,
+    /** Other accounts of the same type this one can be merged into. */
+    mergeTargets: List<AccountBalance> = emptyList(),
+    onMerge: (AccountBalance) -> Unit = {}
 ) {
+    var merging by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var text by androidx.compose.runtime.remember {
         androidx.compose.runtime.mutableStateOf(
             if (account.balanceMinor > 0) amountForInput(account.balanceMinor) else ""
@@ -407,6 +433,19 @@ fun SetBalanceDialog(
                 )
                 error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                if (mergeTargets.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    androidx.compose.material3.TextButton(onClick = { merging = !merging }) {
+                        Text("Same as another account? Merge into…")
+                    }
+                    if (merging) {
+                        mergeTargets.forEach { target ->
+                            androidx.compose.material3.TextButton(onClick = { onMerge(target) }) {
+                                Text("→ ${target.name}")
+                            }
+                        }
+                    }
                 }
             }
         },

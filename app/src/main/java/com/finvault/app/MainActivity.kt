@@ -263,6 +263,7 @@ private fun FinVaultApp(
             Crossfade(targetState = tab, label = "tab") { current ->
                 when (current) {
                     Tab.HOME -> HomeScreen(
+                        holdingsValueMinor = holdings.sumOf { it.valueMinor },
                         balances = balances,
                         recent = transactions,
                         monthSummary = currentMonthSummary,
@@ -456,6 +457,18 @@ private fun FinVaultApp(
             com.finvault.app.ui.SetBalanceDialog(
                 account = account,
                 onDismiss = { balanceAccount = null },
+                mergeTargets = if (account.accountId.startsWith("bank_") || account.accountId.startsWith("card_")) {
+                    balances.filter { it.accountId != account.accountId && it.accountType == account.accountType &&
+                            (it.accountId.startsWith("bank_") || it.accountId.startsWith("card_")) }
+                } else emptyList(),
+                onMerge = { target ->
+                    viewModel.mergeAccounts(account.accountId, target.accountId) { result ->
+                        result.onSuccess {
+                            balanceAccount = null
+                            notify("Merged ${account.name} into ${target.name}")
+                        }.onFailure { notify(it.message ?: "Could not merge accounts") }
+                    }
+                },
                 onSave = { value ->
                     viewModel.setAccountBalance(account.accountId, value) { result ->
                         result.onSuccess {

@@ -110,6 +110,8 @@ data class MerchantRuleEntity(
         const val SELF = "SELF"
         /** [merchantKey] is the user's own name: money to / from it is always a transfer. */
         const val OWNER = "OWNER"
+        /** [merchantKey] = "acct:<account id>" that was merged into account [targetId]. */
+        const val ACCOUNT_ALIAS = "ACCOUNT_ALIAS"
     }
 }
 

@@ -52,6 +52,27 @@ interface AccountDao {
     )
     fun observeAccountBalances(): Flow<List<AccountBalance>>
 
+    @Query("UPDATE journal_lines SET accountId = :to WHERE accountId = :from")
+    suspend fun moveJournalLines(from: String, to: String): Int
+
+    @Query("UPDATE financial_transactions SET fromAccountId = :to WHERE fromAccountId = :from")
+    suspend fun moveTransactionsFrom(from: String, to: String): Int
+
+    @Query("UPDATE financial_transactions SET toAccountId = :to WHERE toAccountId = :from")
+    suspend fun moveTransactionsTo(from: String, to: String): Int
+
+    @Query("UPDATE merchant_rules SET targetId = :to WHERE targetId = :from")
+    suspend fun moveRules(from: String, to: String): Int
+
+    @Query("SELECT id FROM financial_transactions WHERE fromAccountId IS NOT NULL AND fromAccountId = toAccountId")
+    suspend fun selfLoopTransactions(): List<String>
+
+    @Query("DELETE FROM accounts WHERE id = :id AND isSystem = 0")
+    suspend fun deleteAccount(id: String): Int
+
+    @Query("SELECT COUNT(*) FROM journal_lines WHERE accountId = :id")
+    suspend fun lineCount(id: String): Int
+
     /** Per-bank and per-card accounts created from SMS ("bank_hdfc_1234", "card_icici_9876"). */
     @Query("SELECT * FROM accounts WHERE id LIKE 'bank|_%' ESCAPE '|' OR id LIKE 'card|_%' ESCAPE '|'")
     suspend fun getOwnSmsAccounts(): List<AccountEntity>

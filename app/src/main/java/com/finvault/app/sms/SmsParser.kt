@@ -52,7 +52,7 @@ object SmsParser {
     )
 
     private val maskedAccountPattern = Regex(
-        """(?i)(?:a/?c|acct?|account|card|ending|no\.?)\s*(?:no\.?\s*)?(?:[x*.]+\s*)?(\d{3,6})\b|[x*]{2,}(\d{3,6})\b"""
+        """(?i)(?:a/?c|acct?|account|card|ending)\s*(?:no\.?\s*)?(?:[x*.]+\s*)?(\d{3,6})\b|[x*]{2,}(\d{3,6})\b"""
     )
 
     private val promotionalPattern = Regex(
@@ -140,7 +140,7 @@ object SmsParser {
 
     // Bank-side SMS for paying a credit card bill.
     private val cardBillDebitPattern = Regex(
-        """(?i)((credit card|\bcc\b)\s*(bill|payment|pymt|dues|a/c)|towards .{0,40}(credit card|\bcard\b)|card (bill )?payment|payment to .{0,30}credit card|billdesk.{0,20}card)"""
+        """(?i)((credit card|\bcc\b)\s*(bill|payment|pymt|dues|a/c)|towards .{0,40}(credit card|\bcard\b)|card (bill )?payment|payment to .{0,30}credit card|billdesk.{0,20}card|\bcred\b|cred\.club|credclub|card bill|bbps.{0,40}card|(?:phonepe|paytm|amazon ?pay|gpay|google pay|mobikwik|cheq|onecard app).{0,40}credit card|credit card.{0,40}(?:phonepe|paytm|amazon ?pay|gpay|google pay))"""
     )
 
     private val investmentPattern = Regex(

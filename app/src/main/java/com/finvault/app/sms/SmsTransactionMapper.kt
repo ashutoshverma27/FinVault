@@ -33,6 +33,10 @@ object SmsTransactionMapper {
         "AMEX" to "Amex", "AMERICANEXPRESS" to "Amex", "SBICARD" to "SBI", "SBICRD" to "SBI", "ONECARD" to "OneCard", "SLICE" to "Slice", "JUPITER" to "Jupiter", "FI" to "Fi"
     )
 
+    /** Normalised bank keys used in account ids ("hdfc", "bankofbaroda"…). */
+    fun knownBankKeys(): Set<String> =
+        bankNames.values.map { it.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "") }.toSet()
+
     fun command(item: SmsObservationEntity, plainBody: String): TransactionCommand? =
         posting(item, plainBody)?.command
 
@@ -43,7 +47,7 @@ object SmsTransactionMapper {
         val type = runCatching { TransactionCommand.Type.valueOf(item.suggestedType) }
             .getOrDefault(TransactionCommand.Type.EXPENSE)
         val title = item.suggestedTitle.takeUnless { it == "SMS transaction" } ?: parsed.title
-        val bank = bankName(item.sender)
+        val bank = bankFor(item.sender, plainBody)
         val note = if (item.sender.startsWith("EMAIL:")) "From email · $bank" else "From SMS · $bank"
         val category = parsed.suggestedCategoryId
         val newAccounts = mutableListOf<AccountEntity>()
@@ -157,13 +161,49 @@ object SmsTransactionMapper {
     }
 
     /** "VM-HDFCBK-S" -> "HDFC"; unknown senders fall back to the header itself. */
-    fun bankName(sender: String): String {
-        // Email: "EMAIL:hdfcbank.net" -> look the bank up from the domain.
+    /** Bank or card issuer for this sender, or null if the sender isn't one (payment app, merchant, unknown). */
+    fun knownBank(sender: String): String? {
         if (sender.startsWith("EMAIL:")) {
-            val domain = sender.removePrefix("EMAIL:").substringBefore('.').uppercase(Locale.ROOT)
-            bankNames.entries.firstOrNull { domain.startsWith(it.key) || (it.key.length >= 4 && domain.contains(it.key)) }
-                ?.let { return it.value }
-            return domain.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) }.ifBlank { "Bank" }
+            // "cards.axisbank.com", "alerts.hdfcbank.bank.in": check every label of the domain.
+            val labels = sender.removePrefix("EMAIL:").uppercase(Locale.ROOT).split('.')
+            return labels.firstNotNullOfOrNull { label ->
+                bankNames.entries.firstOrNull { label.startsWith(it.key) || (it.key.length >= 4 && label.contains(it.key)) }?.value
+            }
+        }
+        val parts = sender.trim().uppercase(Locale.ROOT).split('-')
+        val header = if (parts.size >= 2 && parts[0].length == 2) parts[1] else parts.first()
+        return bankNames.entries.firstOrNull { header.startsWith(it.key) || (it.key.length >= 4 && header.contains(it.key)) }?.value
+    }
+
+    private val bodyBankPattern = Regex(
+        """(?i)\b(HDFC|ICICI|SBI|State Bank|Axis|Kotak|Yes Bank|IDFC|IndusInd|PNB|Bank of Baroda|BOB|Canara|Union Bank|Federal|RBL|AU Small|AU Bank|IDBI|Citi|Standard Chartered|HSBC|Amex|American Express|OneCard|Slice)\b"""
+    )
+
+    private val bodyBankNames = mapOf(
+        "STATE BANK" to "SBI", "BOB" to "Bank of Baroda", "AU SMALL" to "AU Bank", "AMERICAN EXPRESS" to "Amex"
+    )
+
+    /**
+     * The bank whose account this alert is about. A bank's own SMS / email names it
+     * in the sender; payment apps (PhonePe, Paytm, Amazon…) name it in the text,
+     * e.g. "Paid Rs 100 from HDFC Bank a/c XX2397".
+     */
+    fun bankFor(sender: String, body: String): String {
+        knownBank(sender)?.let { return it }
+        bodyBankPattern.find(body)?.value?.uppercase(Locale.ROOT)?.let { found ->
+            bodyBankNames[found]?.let { return it }
+            bankNames[found]?.let { return it }
+            bankNames.entries.firstOrNull { found.startsWith(it.key) }?.let { return it.value }
+            return found.lowercase(Locale.ROOT).split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.titlecase(Locale.ROOT) } }
+        }
+        return bankName(sender)
+    }
+
+    fun bankName(sender: String): String {
+        knownBank(sender)?.let { return it }
+        if (sender.startsWith("EMAIL:")) {
+            val domain = sender.removePrefix("EMAIL:").substringBefore('.')
+            return domain.replaceFirstChar { it.titlecase(Locale.ROOT) }.ifBlank { "Bank" }
         }
         val parts = sender.trim().uppercase(Locale.ROOT).split('-')
         val header = if (parts.size >= 2 && parts[0].length == 2) parts[1] else parts.first()

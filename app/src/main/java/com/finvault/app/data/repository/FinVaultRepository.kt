@@ -52,6 +52,9 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         /** Two SMS quoting the same reference can arrive days apart (NEFT batches, delayed alerts). */
         private const val REFERENCE_WINDOW = 3 * 24 * 60 * 60_000L
         private const val CROSS_CHANNEL_WINDOW = SameMovement.WINDOW
+        private const val SAME_CHANNEL_WINDOW = 5 * 60_000L
+        /** Parser confidence needed to add an alert without review (amount + account / direction evidence). */
+        private const val AUTO_POST_MIN_CONFIDENCE = 70
         private const val SAME_PAYMENT_WINDOW = 7 * 24 * 60 * 60_000L
         private const val REFUND_LOOKBACK = 60L * 24 * 60 * 60_000L
     }
@@ -86,10 +89,15 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      */
     suspend fun autoPostSms(item: SmsObservationEntity): Boolean {
         if (item.status != "NEEDS_REVIEW") return false
-        val base = SmsTransactionMapper.posting(item, SmsBodyCrypto.decrypt(item.body)) ?: return false
+        // Uncertain alerts wait for the user: weak parse, or a sender that isn't a bank /
+        // card issuer (payment apps and merchants usually repeat the bank's own alert).
+        if (item.confidence < AUTO_POST_MIN_CONFIDENCE || SmsTransactionMapper.knownBank(item.sender) == null) return false
+        val plain = SmsBodyCrypto.decrypt(item.body)
+        val mapped = SmsTransactionMapper.posting(item, plain) ?: return false
 
         return runCatching {
             database.withTransaction {
+                val base = applyAccountAliases(mapped)
                 database.accountDao().insertAccounts(base.accounts)
 
                 val posting = applyLearnedRules(resolveOwnCounterparty(base))
@@ -113,6 +121,82 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 }
             }
         }.isSuccess
+    }
+
+    /** Accounts the user (or the automatic clean-up) merged: post to the surviving account. */
+    private suspend fun applyAccountAliases(posting: SmsPosting): SmsPosting {
+        val rules = database.merchantRuleDao()
+        suspend fun resolve(id: String?): String? =
+            id?.let { rules.get("acct:$it")?.takeIf { r -> r.kind == MerchantRuleEntity.ACCOUNT_ALIAS }?.targetId ?: it }
+        val command = posting.command
+        return posting.copy(
+            command = command.copy(fromAccountId = resolve(command.fromAccountId), toAccountId = resolve(command.toAccountId)),
+            accounts = posting.accounts.filter { rules.get("acct:${it.id}") == null },
+            ownAccountId = resolve(posting.ownAccountId)!!
+        )
+    }
+
+    /**
+     * Moves everything from account [fromId] into [intoId] and removes [fromId].
+     * Future SMS / email for [fromId] go to [intoId]. Transfers between the two
+     * (which were really the same account) are removed.
+     */
+    suspend fun mergeAccounts(fromId: String, intoId: String) {
+        require(fromId != intoId) { "Choose a different account." }
+        database.withTransaction {
+            val dao = database.accountDao()
+            val from = dao.getAccount(fromId) ?: error("Account not found.")
+            val into = dao.getAccount(intoId) ?: error("Account not found.")
+            require(!from.isSystem) { "Built-in accounts can't be merged away." }
+            require(from.accountType == into.accountType) { "Merge a bank into a bank, or a card into a card." }
+
+            dao.moveJournalLines(fromId, intoId)
+            dao.moveTransactionsFrom(fromId, intoId)
+            dao.moveTransactionsTo(fromId, intoId)
+            dao.moveRules(fromId, intoId)
+            dao.selfLoopTransactions().forEach { id ->
+                val sms = database.transactionDao().getTransaction(id)?.sourceObservationId
+                deleteTransaction(id)
+                sms?.let { database.smsObservationDao().updateStatus(it, "MERGED") }
+            }
+            database.merchantRuleDao().upsert(MerchantRuleEntity("acct:$fromId", MerchantRuleEntity.ACCOUNT_ALIAS, intoId))
+            dao.deleteAccount(fromId)
+        }
+    }
+
+    /**
+     * Merges accounts that are clearly the same one: same kind (bank / card) and
+     * same last digits, where one name came from a payment app or an unrecognised
+     * sender, or where one has 3 digits and the other 4 ("XX123" vs "XX0123").
+     * Returns how many accounts were merged away.
+     */
+    suspend fun mergeDuplicateAccounts(): Int = withContext(Dispatchers.IO) {
+        val known = SmsTransactionMapper.knownBankKeys()
+        var merged = 0
+        val accounts = database.accountDao().getOwnSmsAccounts().toMutableList()
+        fun prefix(id: String) = id.substringBefore('_')
+        fun bankKey(id: String) = id.substringAfter('_').substringBeforeLast('_')
+        fun suffix(id: String) = id.substringAfterLast('_')
+        val usage = accounts.associate { it.id to database.accountDao().lineCount(it.id) }
+
+        for (a in accounts.toList()) {
+            if (accounts.none { it.id == a.id }) continue
+            val target = accounts.filter { b ->
+                b.id != a.id && prefix(b.id) == prefix(a.id) &&
+                        (suffix(b.id).endsWith(suffix(a.id)) || suffix(a.id).endsWith(suffix(b.id))) &&
+                        (bankKey(a.id) == bankKey(b.id) || (bankKey(a.id) !in known && bankKey(b.id) in known))
+            }.maxWithOrNull(compareBy({ bankKey(it.id) in known }, { suffix(it.id).length }, { usage[it.id] ?: 0 }))
+                ?: continue
+            // Keep the better-named / longer-numbered one.
+            val keepA = (bankKey(a.id) in known && bankKey(target.id) !in known) ||
+                    (bankKey(a.id) == bankKey(target.id) && suffix(a.id).length > suffix(target.id).length)
+            val (from, into) = if (keepA) target to a else a to target
+            runCatching { mergeAccounts(from.id, into.id) }.onSuccess {
+                accounts.removeAll { it.id == from.id }
+                merged++
+            }
+        }
+        merged
     }
 
     private data class Partner(val transaction: FinancialTransactionEntity, val referenceMatched: Boolean)
@@ -275,6 +359,13 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
             // The same payment reported by SMS and by email.
             if (other.isEmail != self.isEmail && SameMovement.matches(self, other)) return true
+
+            // Two differently-worded alerts on the same channel for one payment (e.g. a
+            // debit-card SMS and an account-debit SMS): same account and direction within minutes.
+            if (other.isEmail == self.isEmail && referencesMatch(ref, candidateRef) != false &&
+                kotlin.math.abs(other.occurredAt - self.occurredAt) <= SAME_CHANNEL_WINDOW &&
+                SameMovement.matches(self, other)
+            ) return true
 
             if (sameRef == false) continue
 
