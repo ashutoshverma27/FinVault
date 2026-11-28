@@ -54,7 +54,7 @@ object GmailSync {
 
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_SYNC_VERSION = "sync_version"
-    private const val SYNC_VERSION = 5
+    private const val SYNC_VERSION = 6
     private const val KEY_LAST_SCANNED = "last_scanned"
     private const val KEY_LAST_DETECTED = "last_detected"
     private const val KEY_TOTAL_SCANNED = "total_scanned"
@@ -183,7 +183,10 @@ object GmailSync {
             mails.forEach { message ->
                 val observation = SmsIngestion.buildObservation(
                     sender = message.sender, body = message.text, receivedAt = message.receivedAt
-                ) ?: return@forEach
+                ) ?: run {
+                    FinVaultRepository(database).captureStatement(message.sender, message.text, message.receivedAt)
+                    return@forEach
+                }
                 detected++
                 if (SmsIngestion.insertIfNew(database, observation, message.text)) stored++
             }

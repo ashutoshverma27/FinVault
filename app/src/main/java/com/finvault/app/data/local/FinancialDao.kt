@@ -82,6 +82,49 @@ interface AccountDao {
 }
 
 @Dao
+interface ReconciliationDao {
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStatement(statement: CardStatementEntity)
+
+    @Query("SELECT * FROM card_statements WHERE cardAccountId = :accountId ORDER BY statementAtMillis DESC LIMIT 1")
+    suspend fun latestStatement(accountId: String): CardStatementEntity?
+
+    /** Recent SMS / email transactions on an account (newest first), to find the latest reported balance. */
+    @Query(
+        """
+        SELECT t.* FROM financial_transactions t
+        JOIN sms_observations s ON s.id = t.sourceObservationId
+        WHERE t.fromAccountId = :accountId OR t.toAccountId = :accountId
+        ORDER BY t.occurredAt DESC
+        LIMIT 40
+        """
+    )
+    suspend fun recentSmsTransactions(accountId: String): List<FinancialTransactionEntity>
+
+    /** Net debit − credit on an account from non-adjustment transactions after [afterMillis]. */
+    @Query(
+        """
+        SELECT COALESCE(SUM(j.debitMinor - j.creditMinor), 0)
+        FROM journal_lines j
+        JOIN journal_entries e ON e.id = j.journalEntryId
+        JOIN financial_transactions t ON t.id = e.transactionId
+        WHERE j.accountId = :accountId AND t.type != 'ADJUSTMENT' AND t.occurredAt > :afterMillis
+        """
+    )
+    suspend fun netDebitSince(accountId: String, afterMillis: Long): Long
+
+    /** Money paid into a card (transfers / refunds to it) after [afterMillis]. */
+    @Query(
+        """
+        SELECT COALESCE(SUM(amountMinor), 0) FROM financial_transactions
+        WHERE toAccountId = :accountId AND type IN ('TRANSFER', 'REFUND') AND occurredAt > :afterMillis
+        """
+    )
+    suspend fun paidInto(accountId: String, afterMillis: Long): Long
+}
+
+@Dao
 interface HoldingDao {
 
     @Query("SELECT * FROM holdings ORDER BY assetType, name")
@@ -398,7 +441,20 @@ interface SmsObservationDao {
     )
     suspend fun deleteAutoPostedTransactions(): Int
 
-    @Query("UPDATE sms_observations SET status = 'NEEDS_REVIEW' WHERE status IN ('AUTO_POSTED', 'MERGED')")
+    @Query("UPDATE sms_observations SET status = 'MERGED', linkedTransactionId = :transactionId WHERE id = :id")
+    suspend fun markMerged(id: String, transactionId: String): Int
+
+    /** Alerts from one channel (email = 1, SMS = 0) already matched to a transaction. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM sms_observations
+        WHERE linkedTransactionId = :transactionId
+          AND (CASE WHEN sender LIKE 'EMAIL:%' THEN 1 ELSE 0 END) = :isEmail
+        """
+    )
+    suspend fun countLinked(transactionId: String, isEmail: Int): Int
+
+    @Query("UPDATE sms_observations SET status = 'NEEDS_REVIEW', linkedTransactionId = NULL WHERE status IN ('AUTO_POSTED', 'MERGED')")
     suspend fun resetAutoPostedStatus(): Int
 
     @Query("SELECT * FROM sms_observations WHERE status = 'NEEDS_REVIEW'")

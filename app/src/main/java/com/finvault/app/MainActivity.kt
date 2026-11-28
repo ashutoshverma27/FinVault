@@ -126,6 +126,7 @@ private fun FinVaultApp(
     emailViewModel: com.finvault.app.email.EmailViewModel
 ) {
     val emailStatus by emailViewModel.status.collectAsStateWithLifecycle()
+    val accountHealth by viewModel.accountHealth.collectAsStateWithLifecycle()
     val emails by emailViewModel.emails.collectAsStateWithLifecycle()
     val holdings by portfolioViewModel.holdings.collectAsStateWithLifecycle()
     val portfolioBusy by portfolioViewModel.busy.collectAsStateWithLifecycle()
@@ -356,6 +357,13 @@ private fun FinVaultApp(
                         onLiveMetalRefresh = portfolioViewModel::refreshMetalsQuietly,
                         balances = balances,
                         onAccountClick = { balanceAccount = it },
+                        health = accountHealth,
+                        onMatchReported = { account ->
+                            viewModel.matchReported(account.accountId) { result ->
+                                result.onSuccess { notify("${account.name} now matches the bank / statement") }
+                                    .onFailure { notify(it.message ?: "Could not match") }
+                            }
+                        },
                         onOpened = {
                             portfolioViewModel.refreshIfStale { result ->
                                 result.onFailure { notify(it.message ?: "Could not update prices") }

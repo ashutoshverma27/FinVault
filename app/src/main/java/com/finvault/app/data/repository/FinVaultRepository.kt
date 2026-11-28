@@ -52,7 +52,6 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         /** Two SMS quoting the same reference can arrive days apart (NEFT batches, delayed alerts). */
         private const val REFERENCE_WINDOW = 3 * 24 * 60 * 60_000L
         private const val CROSS_CHANNEL_WINDOW = SameMovement.WINDOW
-        private const val SAME_CHANNEL_WINDOW = 5 * 60_000L
         /** Parser confidence needed to add an alert without review (amount + account / direction evidence). */
         private const val AUTO_POST_MIN_CONFIDENCE = 70
         private const val SAME_PAYMENT_WINDOW = 7 * 24 * 60 * 60_000L
@@ -102,8 +101,10 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
                 val posting = applyLearnedRules(resolveOwnCounterparty(base))
 
-                if (isAlreadyRecorded(posting, item.id)) {
-                    database.smsObservationDao().updateStatus(item.id, "MERGED")
+                val recordedAs = alreadyRecordedAs(posting, item.id)
+                if (recordedAs != null) {
+                    // Keep the link: this alert is evidence for that transaction.
+                    database.smsObservationDao().markMerged(item.id, recordedAs)
                     return@withTransaction
                 }
 
@@ -203,12 +204,22 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
     private data class Partner(val transaction: FinancialTransactionEntity, val referenceMatched: Boolean)
 
-    /** Reference number quoted in the SMS a transaction was created from, if any. */
-    private suspend fun referenceOf(transaction: FinancialTransactionEntity): String? {
-        val smsId = transaction.sourceObservationId ?: return null
-        val sms = database.smsObservationDao().getById(smsId) ?: return null
-        return runCatching { SmsParser.parse(SmsBodyCrypto.decrypt(sms.body))?.referenceId }.getOrNull()
+    /** What the alert behind a transaction proves: its reference, balance after and account digits. */
+    private data class Evidence(val reference: String?, val balanceAfter: Long?, val accountHint: String?)
+
+    private val evidenceCache = HashMap<String, Evidence>()
+
+    private suspend fun evidenceOf(transaction: FinancialTransactionEntity): Evidence {
+        val smsId = transaction.sourceObservationId ?: return Evidence(null, null, null)
+        evidenceCache[smsId]?.let { return it }
+        val sms = database.smsObservationDao().getById(smsId) ?: return Evidence(null, null, null)
+        val parsed = runCatching { SmsParser.parse(SmsBodyCrypto.decrypt(sms.body)) }.getOrNull()
+        return Evidence(parsed?.referenceId, parsed?.balanceAfterMinor, parsed?.accountHint?.takeLast(4))
+            .also { evidenceCache[smsId] = it }
     }
+
+    /** Reference number quoted in the SMS a transaction was created from, if any. */
+    private suspend fun referenceOf(transaction: FinancialTransactionEntity): String? = evidenceOf(transaction).reference
 
     /**
      * Same reference, allowing for banks that print only the last digits.
@@ -337,7 +348,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      *  - a transfer between the user's own accounts that already covers this
      *    side (e.g. recorded from the other bank's SMS, by a learned rule, or by hand).
      */
-    private suspend fun isAlreadyRecorded(posting: SmsPosting, smsId: String): Boolean {
+    /** The transaction this alert duplicates, or null if it's a new payment. */
+    private suspend fun alreadyRecordedAs(posting: SmsPosting, smsId: String): String? {
         val command = posting.command
         val ref = posting.referenceId
         val window = if (ref != null) REFERENCE_WINDOW else CROSS_CHANNEL_WINDOW
@@ -345,7 +357,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             listOf("EXPENSE", "INCOME", "TRANSFER", "REFUND"), command.amountMinor,
             command.occurredAt - window, command.occurredAt + window
         ).filter { it.sourceObservationId != smsId }
-        if (candidates.isEmpty()) return false
+        if (candidates.isEmpty()) return null
 
         val thisIsEmail = database.smsObservationDao().getById(smsId)?.sender?.startsWith("EMAIL:") == true
         val self = SameMovement.Movement(
@@ -354,20 +366,42 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             to = command.toAccountId, reference = ref, isEmail = thisIsEmail
         )
 
+        val outgoing = command.type == TransactionCommand.Type.EXPENSE ||
+                (command.type == TransactionCommand.Type.TRANSFER && command.fromAccountId == posting.ownAccountId)
+
         for (candidate in candidates) {
-            val candidateRef = referenceOf(candidate)
+            val evidence = evidenceOf(candidate)
+            val candidateRef = evidence.reference
             val sameRef = referencesMatch(ref, candidateRef)
             val other = movementOf(candidate, candidateRef) ?: continue
 
-            // The same payment reported by SMS and by email.
-            if (other.isEmail != self.isEmail && SameMovement.matches(self, other)) return true
+            // Balance after the transaction, from alerts about the same account: the strongest
+            // proof there is. Same balance = the same payment reported twice; a different
+            // balance = two separate payments (e.g. two ₹3,500 SIPs), never merged.
+            val candidateOutgoing = candidate.type == "EXPENSE" ||
+                    (candidate.type == "TRANSFER" && candidate.fromAccountId == posting.ownAccountId)
+            val candidateSide = if (candidateOutgoing) candidate.fromAccountId else candidate.toAccountId
+            if (posting.balanceAfterMinor != null && evidence.balanceAfter != null &&
+                outgoing == candidateOutgoing && candidateSide == posting.ownAccountId &&
+                posting.accountHint != null && posting.accountHint == evidence.accountHint
+            ) {
+                if (evidence.balanceAfter != posting.balanceAfterMinor) continue
+                val gap = kotlin.math.abs(candidate.occurredAt - command.occurredAt)
+                val crossChannel = other.isEmail != self.isEmail
+                val oneToOneOk = !crossChannel ||
+                        database.smsObservationDao().countLinked(candidate.id, if (self.isEmail) 1 else 0) == 0
+                if (oneToOneOk && gap <= (if (crossChannel) CROSS_CHANNEL_WINDOW else SELF_TRANSFER_WINDOW)) return candidate.id
+            }
 
-            // Two differently-worded alerts on the same channel for one payment (e.g. a
-            // debit-card SMS and an account-debit SMS): same account and direction within minutes.
-            if (other.isEmail == self.isEmail && referencesMatch(ref, candidateRef) != false &&
-                kotlin.math.abs(other.occurredAt - self.occurredAt) <= SAME_CHANNEL_WINDOW &&
-                SameMovement.matches(self, other)
-            ) return true
+            // The same payment reported by SMS and by email. One-to-one: a payment that already
+            // absorbed an alert from this channel can't take another (two ₹3,500 SIPs on the
+            // same day stay two payments, each paired with its own email).
+            if (other.isEmail != self.isEmail && SameMovement.matches(self, other) &&
+                database.smsObservationDao().countLinked(candidate.id, if (self.isEmail) 1 else 0) == 0
+            ) return candidate.id
+
+            // Same channel: only a matching reference proves a duplicate. Same amount and time
+            // alone is not enough (two identical SIPs / payments are common).
 
             if (sameRef == false) continue
 
@@ -375,7 +409,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             // Card bill payments have a bank-side and a card-side SMS; findPartner merges those.
             if (candidate.type == command.type.name && sameRef == true &&
                 command.type != TransactionCommand.Type.TRANSFER
-            ) return true
+            ) return candidate.id
 
             if (candidate.type == "TRANSFER" && command.type != TransactionCommand.Type.TRANSFER) {
                 val between = isOwnSpecific(candidate.fromAccountId) && isOwnSpecific(candidate.toAccountId)
@@ -388,11 +422,14 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                         candidate.toAccountId == posting.ownAccountId
                     TransactionCommand.Type.TRANSFER -> false
                 }
-                if (covers && isOwnSpecific(posting.ownAccountId)) return true
+                if (covers && isOwnSpecific(posting.ownAccountId)) return candidate.id
             }
         }
-        return false
+        return null
     }
+
+    private suspend fun linkedEmailCount(transactionId: String) =
+        database.smsObservationDao().countLinked(transactionId, 1)
 
     private suspend fun movementOf(transaction: FinancialTransactionEntity, reference: String?): SameMovement.Movement? {
         val smsId = transaction.sourceObservationId ?: return null
@@ -423,6 +460,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     email.occurredAt - window, email.occurredAt + window
                 ).firstOrNull { candidate ->
                     candidate.id != email.id && candidate.sourceObservationId != null &&
+                            linkedEmailCount(candidate.id) == 0 &&
                             movementOf(candidate, referenceOf(candidate))?.let { !it.isEmail && SameMovement.matches(emailMovement, it) } == true
                 } ?: return@forEach
 
@@ -433,7 +471,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     moveCategory(match, email.categoryAccountId)
                 }
                 deleteTransaction(email.id)
-                email.sourceObservationId?.let { smsDao.updateStatus(it, "MERGED") }
+                email.sourceObservationId?.let { smsDao.markMerged(it, match.id) }
                 removed++
             }
         }
@@ -630,6 +668,86 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         // Refresh suggestions with the current parser (e.g. refunds that used to be manual-only).
         SmsIngestion.reclassifyPending(database)
         autoPostPendingSms()
+    }
+
+    /** Stores a card statement alert. Returns true if it was one. */
+    suspend fun captureStatement(sender: String, body: String, receivedAt: Long): Boolean {
+        if (SmsTransactionMapper.knownBank(sender) == null) return false
+        val parsed = SmsParser.parseStatement(body) ?: return false
+        val bank = SmsTransactionMapper.bankFor(sender, body)
+        val key = bank.lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+        var accountId = parsed.cardHint?.let { "card_${key}_$it" } ?: CREDIT_CARD
+        database.merchantRuleDao().get("acct:$accountId")?.takeIf { it.kind == MerchantRuleEntity.ACCOUNT_ALIAS }
+            ?.let { accountId = it.targetId }
+        if (accountId.startsWith("card_")) {
+            database.accountDao().insertAccounts(listOf(AccountEntity(accountId, "$bank Card ••${parsed.cardHint}", "LIABILITY")))
+        }
+        val zone = java.time.ZoneId.systemDefault()
+        val due = parsed.dueDate?.atTime(23, 59)?.atZone(zone)?.toInstant()?.toEpochMilli()
+        val period = parsed.dueDate?.toString()
+            ?: java.time.YearMonth.from(java.time.Instant.ofEpochMilli(receivedAt).atZone(zone)).toString()
+        database.reconciliationDao().upsertStatement(
+            CardStatementEntity(
+                id = "$accountId|$period",
+                cardAccountId = accountId,
+                totalDueMinor = parsed.totalDueMinor,
+                minDueMinor = parsed.minDueMinor,
+                dueDateMillis = due,
+                statementAtMillis = receivedAt,
+                source = if (sender.startsWith("EMAIL:")) "Email" else "SMS"
+            )
+        )
+        return true
+    }
+
+    /**
+     * For every bank account: the latest balance the bank printed, and whether the
+     * app agrees (after applying everything recorded since). For every card: the
+     * latest statement, how much has been paid since, and whether the app's card
+     * balance agrees with the statement.
+     */
+    suspend fun accountHealth(): Map<String, AccountHealth> = withContext(Dispatchers.IO) {
+        val recon = database.reconciliationDao()
+        val result = HashMap<String, AccountHealth>()
+        database.accountDao().getOwnSmsAccounts().forEach { account ->
+            val ledgerNow = database.accountDao().getBalance(account.id)
+            if (account.accountType == "LIABILITY") {
+                val statement = recon.latestStatement(account.id) ?: return@forEach
+                // Card balance (amount owed) is credit − debit; netDebitSince is debit − credit.
+                val expectedNow = statement.totalDueMinor - recon.netDebitSince(account.id, statement.statementAtMillis)
+                result[account.id] = AccountHealth(
+                    accountId = account.id,
+                    reportedMinor = statement.totalDueMinor,
+                    reportedAt = statement.statementAtMillis,
+                    differenceMinor = ledgerNow - expectedNow,
+                    statement = statement,
+                    paidSinceStatementMinor = recon.paidInto(account.id, statement.statementAtMillis)
+                )
+            } else {
+                val suffix = account.id.substringAfterLast('_')
+                val latest = recon.recentSmsTransactions(account.id).firstNotNullOfOrNull { t ->
+                    val e = evidenceOf(t)
+                    if (e.balanceAfter != null && e.accountHint == suffix) t to e.balanceAfter else null
+                } ?: return@forEach
+                val (transaction, reported) = latest
+                val expectedNow = reported + recon.netDebitSince(account.id, transaction.occurredAt)
+                result[account.id] = AccountHealth(
+                    accountId = account.id,
+                    reportedMinor = reported,
+                    reportedAt = transaction.occurredAt,
+                    differenceMinor = ledgerNow - expectedNow
+                )
+            }
+        }
+        result
+    }
+
+    /** "Match bank": correct the app balance by the unexplained difference (an adjustment, not income/spending). */
+    suspend fun matchReported(accountId: String) {
+        val health = accountHealth()[accountId] ?: return
+        val diff = health.differenceMinor ?: return
+        if (diff == 0L) return
+        setAccountBalance(accountId, database.accountDao().getBalance(accountId) - diff)
     }
 
     /**

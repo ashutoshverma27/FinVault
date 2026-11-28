@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         JournalLineEntity::class,
         SmsObservationEntity::class,
         MerchantRuleEntity::class,
-        HoldingEntity::class
+        HoldingEntity::class,
+        CardStatementEntity::class
     ],
-    version = 4,
+    version = 6,
     exportSchema = true
 )
 abstract class FinVaultDatabase : RoomDatabase() {
@@ -32,6 +33,8 @@ abstract class FinVaultDatabase : RoomDatabase() {
     abstract fun merchantRuleDao(): MerchantRuleDao
 
     abstract fun holdingDao(): HoldingDao
+
+    abstract fun reconciliationDao(): ReconciliationDao
 
     companion object {
 
@@ -132,6 +135,32 @@ abstract class FinVaultDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sms_observations ADD COLUMN linkedTransactionId TEXT")
+            }
+        }
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS card_statements (
+                        id TEXT NOT NULL,
+                        cardAccountId TEXT NOT NULL,
+                        totalDueMinor INTEGER NOT NULL,
+                        minDueMinor INTEGER,
+                        dueDateMillis INTEGER,
+                        statementAtMillis INTEGER NOT NULL,
+                        source TEXT NOT NULL,
+                        PRIMARY KEY(id)
+                    )
+                    """
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_card_statements_cardAccountId ON card_statements(cardAccountId)")
+            }
+        }
+
         fun getInstance(context: Context): FinVaultDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -139,7 +168,7 @@ abstract class FinVaultDatabase : RoomDatabase() {
                     FinVaultDatabase::class.java,
                     "finvault.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { instance = it }
             }

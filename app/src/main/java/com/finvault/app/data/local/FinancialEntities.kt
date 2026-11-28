@@ -152,7 +152,10 @@ data class SmsObservationEntity(
     // NEEDS_REVIEW, AUTO_POSTED (in ledger, not yet checked), POSTED, IGNORED,
     // MERGED (already recorded by another SMS: the other half of a self transfer,
     // or a second alert for the same payment)
-    val status: String = "NEEDS_REVIEW"
+    val status: String = "NEEDS_REVIEW",
+
+    /** For MERGED: the ledger transaction this alert was matched to (evidence link). */
+    val linkedTransactionId: String? = null
 )
 
 /**
@@ -177,6 +180,32 @@ data class HoldingEntity(
 ) {
     val valueMinor: Long get() = Math.round(units * price * 100)
 }
+
+/** A credit card statement ("total due ₹X, due by DATE") captured from SMS / email. */
+@Entity(tableName = "card_statements", indices = [Index("cardAccountId")])
+data class CardStatementEntity(
+    /** cardAccountId + due date (or statement month), so SMS + email of one statement are stored once. */
+    @PrimaryKey val id: String,
+    val cardAccountId: String,
+    val totalDueMinor: Long,
+    val minDueMinor: Long?,
+    val dueDateMillis: Long?,
+    val statementAtMillis: Long,
+    val source: String
+)
+
+/** How well an account's ledger balance agrees with what the bank / card issuer reported. */
+data class AccountHealth(
+    val accountId: String,
+    /** Latest balance printed in an SMS / email, and when. */
+    val reportedMinor: Long? = null,
+    val reportedAt: Long? = null,
+    /** App balance minus what the bank's figure implies today (0 = reconciled). */
+    val differenceMinor: Long? = null,
+    val statement: CardStatementEntity? = null,
+    /** Paid towards [statement] since it was generated. */
+    val paidSinceStatementMinor: Long = 0
+)
 
 /** A transaction joined with the display names of its accounts. */
 data class TransactionListItem(

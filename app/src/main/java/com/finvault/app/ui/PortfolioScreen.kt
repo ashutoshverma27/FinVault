@@ -61,7 +61,9 @@ fun PortfolioScreen(
     onDeleteHolding: (HoldingEntity) -> Unit = {},
     onLiveMetalRefresh: () -> Unit = {},
     balances: List<com.finvault.app.data.local.AccountBalance> = emptyList(),
-    onAccountClick: (com.finvault.app.data.local.AccountBalance) -> Unit = {}
+    onAccountClick: (com.finvault.app.data.local.AccountBalance) -> Unit = {},
+    health: Map<String, com.finvault.app.data.local.AccountHealth> = emptyMap(),
+    onMatchReported: (com.finvault.app.data.local.AccountBalance) -> Unit = {}
 ) {
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var addingMetal by remember { mutableStateOf(false) }
@@ -153,6 +155,7 @@ fun PortfolioScreen(
                         ) {
                             IconBadge(accountVisual(account.accountId))
                             Spacer(Modifier.width(14.dp))
+                            val h = health[account.accountId]
                             Column(Modifier.weight(1f)) {
                                 Text(account.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                 Text(
@@ -160,8 +163,33 @@ fun PortfolioScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                h?.statement?.let { st ->
+                                    val left = (st.totalDueMinor - h.paidSinceStatementMinor).coerceAtLeast(0)
+                                    Text(
+                                        "Bill ${money(st.totalDueMinor)}" +
+                                                (st.dueDateMillis?.let { " · due ${shortDate(it)}" } ?: "") +
+                                                if (left == 0L) " · Paid ✓" else " · ${money(left)} to pay",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (left == 0L) FvColors.Income else FvColors.Amber
+                                    )
+                                }
+                                h?.differenceMinor?.let { diff ->
+                                    val source = if (account.accountType == "LIABILITY") "statement" else "bank"
+                                    Text(
+                                        if (diff == 0L) "Matches $source ✓"
+                                        else "${money(kotlin.math.abs(diff))} ${if (diff > 0) "more" else "less"} than $source" +
+                                                (h.reportedAt?.let { " (${shortDate(it)})" } ?: "") + " — a transaction may be missing",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (diff == 0L) FvColors.Income else FvColors.Coral
+                                    )
+                                }
                             }
-                            Text(money(account.balanceMinor), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, softWrap = false)
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(money(account.balanceMinor), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, softWrap = false)
+                                if ((h?.differenceMinor ?: 0L) != 0L) {
+                                    TextButton(onClick = { onMatchReported(account) }) { Text("Match") }
+                                }
+                            }
                         }
                     }
                 }

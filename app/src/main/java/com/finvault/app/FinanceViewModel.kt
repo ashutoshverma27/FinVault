@@ -14,6 +14,7 @@ import com.finvault.app.data.repository.FinVaultRepository
 import com.finvault.app.domain.ledger.TransactionCommand
 import com.finvault.app.sms.SmsInboxImporter
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -37,6 +38,17 @@ class FinanceViewModel(application: Application) :
             SharingStarted.WhileSubscribed(5_000),
             emptyList()
         )
+
+    /** Bank-reported balance / card statement vs app balance, per account. Recomputed when balances change. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val accountHealth: StateFlow<Map<String, com.finvault.app.data.local.AccountHealth>> =
+        repository.observeBalances()
+            .mapLatest { runCatching { repository.accountHealth() }.getOrDefault(emptyMap()) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun matchReported(accountId: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(runCatching { repository.matchReported(accountId) }) }
+    }
 
     val accounts: StateFlow<List<AccountEntity>> =
         repository.observeAccounts().stateIn(
@@ -240,6 +252,6 @@ class FinanceViewModel(application: Application) :
 
     private companion object {
         const val KEY_SMS_MAPPING_VERSION = "sms_mapping_version"
-        const val SMS_MAPPING_VERSION = 7
+        const val SMS_MAPPING_VERSION = 8
     }
 }

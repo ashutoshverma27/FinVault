@@ -25,7 +25,19 @@ data class ParsedSms(
     /** UPI RRN / IMPS / NEFT UTR / bank reference. Both banks in a transfer quote the same one. */
     val referenceId: String? = null,
     /** Other masked account / card suffixes in the message (e.g. the account money went to). */
-    val otherAccountHints: List<String> = emptyList()
+    val otherAccountHints: List<String> = emptyList(),
+    /** Account balance after this transaction, as printed by the bank (bank accounts only). */
+    val balanceAfterMinor: Long? = null,
+    /** Transaction date written in the message, if any. */
+    val transactionDate: java.time.LocalDate? = null
+)
+
+/** "Statement generated … total due ₹X … due by DATE" for a credit card. */
+data class ParsedStatement(
+    val cardHint: String?,
+    val totalDueMinor: Long,
+    val minDueMinor: Long?,
+    val dueDate: java.time.LocalDate?
 )
 
 /**
@@ -469,7 +481,9 @@ object SmsParser {
             suggestedAccountId = accountId,
             suggestedDestinationId = destinationId,
             referenceId = referenceId,
-            otherAccountHints = otherAccountHints
+            otherAccountHints = otherAccountHints,
+            balanceAfterMinor = if (isCreditCard) null else extractBalance(message),
+            transactionDate = extractDate(message)
         )
     }
 
@@ -579,6 +593,61 @@ object SmsParser {
     fun categoryFor(merchant: String?): String? {
         if (merchant.isNullOrBlank()) return null
         return categoryRules.firstOrNull { it.pattern.containsMatchIn(merchant) }?.categoryId
+    }
+
+    private val balancePattern = Regex(
+        """(?i)\b(?:avl\.?|avail(?:able)?\.?|clr\.?|clear(?:ed)?|net|total|a/c)?\s*bal(?:ance)?\b[^0-9₹]{0,30}?(?:INR|Rs\.?|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
+    )
+
+    /** "Avl Bal: Rs 12,345.00", "Available balance in your account is INR 12,345". */
+    fun extractBalance(message: String): Long? =
+        balancePattern.find(message)?.groupValues?.get(1)?.let(::toMinor)
+
+    private val monthNames = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+    private val numericDate = Regex("""(?<![0-9])([0-9]{1,2})[-/.]([0-9]{1,2})[-/.]([0-9]{2,4})(?![0-9])""")
+    private val namedDate = Regex("""(?i)(?<![0-9])([0-9]{1,2})[-\s]?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-\s,]*([0-9]{2,4})(?![0-9])""")
+    private val isoDate = Regex("""(?<![0-9])([0-9]{4})-([0-9]{2})-([0-9]{2})(?![0-9])""")
+
+    /** First date in the message (Indian day-first order). */
+    fun extractDate(message: String): java.time.LocalDate? {
+        fun build(d: Int, m: Int, y: Int) = runCatching {
+            java.time.LocalDate.of(if (y < 100) 2000 + y else y, m, d)
+        }.getOrNull()
+        val candidates = buildList {
+            isoDate.findAll(message).forEach { add(it.range.first to build(it.groupValues[3].toInt(), it.groupValues[2].toInt(), it.groupValues[1].toInt())) }
+            numericDate.findAll(message).forEach { add(it.range.first to build(it.groupValues[1].toInt(), it.groupValues[2].toInt(), it.groupValues[3].toInt())) }
+            namedDate.findAll(message).forEach {
+                add(it.range.first to build(it.groupValues[1].toInt(), monthNames.indexOf(it.groupValues[2].lowercase(Locale.ROOT)) + 1, it.groupValues[3].toInt()))
+            }
+        }
+        return candidates.filter { it.second != null }.minByOrNull { it.first }?.second
+    }
+
+    private val statementPattern = Regex(
+        """(?i)(statement\b.{0,60}(generated|is ready|ready|has been sent|e-?mailed)|e-?statement|bill (?:is |has been )?generated|bill .{0,20}is ready)"""
+    )
+    private val totalDuePattern = Regex(
+        """(?i)(?:total (?:amount |amt\.? )?due|total outstanding|amount due|amt due|bill amount|statement (?:balance|amount))[^0-9₹]{0,20}?(?:INR|Rs\.?|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
+    )
+    private val minDuePattern = Regex(
+        """(?i)min(?:imum)?\.? (?:amount |amt\.? )?due[^0-9₹]{0,15}?(?:INR|Rs\.?|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
+    )
+    private val dueDateKeyword = Regex("""(?i)(?:payment )?due (?:date|by|on)|pay by|due dt""")
+
+    /** Credit card statement alert, or null if this isn't one. */
+    fun parseStatement(body: String): ParsedStatement? {
+        val message = body.trim().replace(Regex("""\s+"""), " ")
+        if (otpPattern.containsMatchIn(message)) return null
+        val total = totalDuePattern.find(message)?.groupValues?.get(1)?.let(::toMinor) ?: return null
+        if (!statementPattern.containsMatchIn(message) && !Regex("""(?i)\bcard\b""").containsMatchIn(message)) return null
+        val due = dueDateKeyword.find(message)?.let { extractDate(message.substring(it.range.last + 1)) }
+        val hint = maskedAccountPattern.find(message)?.let { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } }
+        return ParsedStatement(
+            cardHint = hint?.takeLast(4),
+            totalDueMinor = total,
+            minDueMinor = minDuePattern.find(message)?.groupValues?.get(1)?.let(::toMinor),
+            dueDate = due
+        )
     }
 
     internal fun extractReference(message: String): String? {

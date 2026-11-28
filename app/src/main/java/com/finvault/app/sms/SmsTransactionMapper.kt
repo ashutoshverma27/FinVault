@@ -17,7 +17,11 @@ data class SmsPosting(
     /** UPI / IMPS / NEFT reference. Both sides of a transfer quote the same one. */
     val referenceId: String? = null,
     /** Other masked account numbers in the SMS (e.g. the account the money went to). */
-    val otherAccountHints: List<String> = emptyList()
+    val otherAccountHints: List<String> = emptyList(),
+    /** Balance after this transaction as printed by the bank. */
+    val balanceAfterMinor: Long? = null,
+    /** Last digits of the account the alert is about (to compare alerts about the same account). */
+    val accountHint: String? = null
 )
 
 /** Turns a detected SMS into a ledger command using the parser's suggestions. */
@@ -32,6 +36,19 @@ object SmsTransactionMapper {
         "SCB" to "Standard Chartered", "HSBC" to "HSBC", "PYTMBK" to "Paytm Bank", "PAYTMB" to "Paytm Bank", "AIRBNK" to "Airtel Bank", "AIRTPB" to "Airtel Bank",
         "AMEX" to "Amex", "AMERICANEXPRESS" to "Amex", "SBICARD" to "SBI", "SBICRD" to "SBI", "ONECARD" to "OneCard", "SLICE" to "Slice", "JUPITER" to "Jupiter", "FI" to "Fi"
     )
+
+    /**
+     * When the alert arrives in a different month than the transaction (a payment on
+     * the 31st whose SMS / email comes on the 1st), use the date written in the message.
+     */
+    fun occurredAt(parsed: ParsedSms, receivedAt: Long): Long {
+        val date = parsed.transactionDate ?: return receivedAt
+        val zone = java.time.ZoneId.systemDefault()
+        val received = java.time.Instant.ofEpochMilli(receivedAt).atZone(zone).toLocalDate()
+        if (date.isAfter(received) || date.isBefore(received.minusDays(5))) return receivedAt
+        if (java.time.YearMonth.from(date) == java.time.YearMonth.from(received)) return receivedAt
+        return date.atTime(23, 59).atZone(zone).toInstant().toEpochMilli()
+    }
 
     /** Normalised bank keys used in account ids ("hdfc", "bankofbaroda"…). */
     fun knownBankKeys(): Set<String> =
@@ -51,6 +68,7 @@ object SmsTransactionMapper {
         val note = if (item.sender.startsWith("EMAIL:")) "From email · $bank" else "From SMS · $bank"
         val category = parsed.suggestedCategoryId
         val newAccounts = mutableListOf<AccountEntity>()
+        val at = occurredAt(parsed, item.receivedAt)
 
         /** Replace a generic bank / card account with the specific masked one, if known. */
         fun own(genericId: String): String {
@@ -85,7 +103,7 @@ object SmsTransactionMapper {
                     categoryAccountId = category?.takeIf { it.startsWith("expense_") }
                         ?: FinVaultRepository.GENERAL_EXPENSE,
                     note = note,
-                    occurredAt = item.receivedAt
+                    occurredAt = at
                 )
             }
 
@@ -102,7 +120,7 @@ object SmsTransactionMapper {
                     categoryAccountId = category?.takeIf { it.startsWith("income_") }
                         ?: FinVaultRepository.OTHER_INCOME,
                     note = note,
-                    occurredAt = item.receivedAt
+                    occurredAt = at
                 )
             }
 
@@ -116,7 +134,7 @@ object SmsTransactionMapper {
                     categoryAccountId = category?.takeIf { it.startsWith("expense_") }
                         ?: FinVaultRepository.GENERAL_EXPENSE,
                     note = note,
-                    occurredAt = item.receivedAt
+                    occurredAt = at
                 )
             }
 
@@ -145,7 +163,7 @@ object SmsTransactionMapper {
                     fromAccountId = from,
                     toAccountId = if (to == from) FinVaultRepository.CASH else to,
                     note = note,
-                    occurredAt = item.receivedAt
+                    occurredAt = at
                 )
             }
         }
@@ -156,7 +174,9 @@ object SmsTransactionMapper {
             ownAccountId = ownAccount,
             merchantKey = MerchantKey.fromMerchant(parsed.merchant),
             referenceId = parsed.referenceId,
-            otherAccountHints = parsed.otherAccountHints
+            otherAccountHints = parsed.otherAccountHints,
+            balanceAfterMinor = parsed.balanceAfterMinor,
+            accountHint = parsed.accountHint?.takeLast(4)
         )
     }
 
