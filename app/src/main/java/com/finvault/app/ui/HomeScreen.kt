@@ -210,21 +210,10 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(20.dp))
-                Text(
-                    "Assets ${money(assets)} − Liabilities ${money(liabilities)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MiniStat(Modifier.weight(1f), "Bank & cash", money(bankAndCash), FvColors.Mint)
-                    MiniStat(
-                        Modifier.weight(1f),
-                        if (holdingsValueMinor > 0) "Investments" else "Invested (cost)",
-                        money(investments), FvColors.Purple
-                    )
-                    MiniStat(Modifier.weight(1f), "Card dues", money(liabilities), FvColors.Coral)
-                }
+                Spacer(Modifier.height(10.dp))
+                NetWorthLine("Bank & cash", money(bankAndCash), FvColors.Mint)
+                NetWorthLine(if (holdingsValueMinor > 0) "Investments" else "Invested (cost)", money(investments), FvColors.Purple)
+                NetWorthLine("Card dues", money(liabilities), FvColors.Coral)
                 if (needsBalances) {
                     Spacer(Modifier.height(14.dp))
                     Text(
@@ -236,6 +225,19 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NetWorthLine(label: String, value: String, dot: androidx.compose.ui.graphics.Color) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+        Spacer(Modifier.width(10.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -335,16 +337,7 @@ private fun ThisMonthCard(summary: MonthlySummary, onClick: () -> Unit) {
 
 @Composable
 private fun AccountsRow(balances: List<AccountBalance>, onAccountClick: (AccountBalance) -> Unit) {
-    val hasSpecificAccounts = balances.any { it.accountId.startsWith("bank_") || it.accountId.startsWith("card_") }
-    val visible = balances
-        .filter { it.accountType == "ASSET" || it.accountType == "LIABILITY" }
-        // Hide the empty generic bank / card once real per-bank accounts exist.
-        .filterNot {
-            hasSpecificAccounts && it.balanceMinor == 0L &&
-                    (it.accountId == com.finvault.app.data.repository.FinVaultRepository.BANK ||
-                            it.accountId == com.finvault.app.data.repository.FinVaultRepository.CREDIT_CARD)
-        }
-        .sortedWith(compareBy({ it.accountType != "ASSET" }, { -kotlin.math.abs(it.balanceMinor) }))
+    val visible = visibleMoneyAccounts(balances)
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(end = 4.dp)
@@ -353,7 +346,7 @@ private fun AccountsRow(balances: List<AccountBalance>, onAccountClick: (Account
             val visual = accountVisual(account.accountId)
             Card(
                 onClick = { onAccountClick(account) },
-                modifier = Modifier.width(156.dp),
+                modifier = Modifier.width(184.dp),
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
             ) {
@@ -369,10 +362,10 @@ private fun AccountsRow(balances: List<AccountBalance>, onAccountClick: (Account
                     )
                     Text(
                         money(account.balanceMinor),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
                         color = when {
                             account.accountType == "LIABILITY" && account.balanceMinor > 0 -> FvColors.Coral
                             account.balanceMinor < 0 -> FvColors.Amber

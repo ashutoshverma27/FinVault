@@ -220,7 +220,7 @@ private fun FinVaultApp(
             },
             floatingActionButton = {
                 AnimatedVisibility(
-                    visible = tab != Tab.SMS,
+                    visible = tab == Tab.HOME || tab == Tab.ACTIVITY,
                     enter = scaleIn(),
                     exit = scaleOut()
                 ) {
@@ -354,6 +354,8 @@ private fun FinVaultApp(
                         },
                         onDeleteHolding = { portfolioViewModel.deleteHolding(it.id) },
                         onLiveMetalRefresh = portfolioViewModel::refreshMetalsQuietly,
+                        balances = balances,
+                        onAccountClick = { balanceAccount = it },
                         onOpened = {
                             portfolioViewModel.refreshIfStale { result ->
                                 result.onFailure { notify(it.message ?: "Could not update prices") }
@@ -469,7 +471,9 @@ private fun FinVaultApp(
             com.finvault.app.ui.SetBalanceDialog(
                 account = account,
                 onDismiss = { balanceAccount = null },
-                mergeTargets = if (account.accountId.startsWith("bank_") || account.accountId.startsWith("card_")) {
+                mergeTargets = if (account.accountId.startsWith("bank_") || account.accountId.startsWith("card_") ||
+                    account.accountId in setOf(FinVaultRepository.BANK, FinVaultRepository.CREDIT_CARD, FinVaultRepository.OTHER_OWN)
+                ) {
                     balances.filter { it.accountId != account.accountId && it.accountType == account.accountType &&
                             (it.accountId.startsWith("bank_") || it.accountId.startsWith("card_")) }
                 } else emptyList(),

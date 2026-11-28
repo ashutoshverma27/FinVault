@@ -59,7 +59,9 @@ fun PortfolioScreen(
     onOpened: () -> Unit = {},
     onAddMetal: (metal: String, grams: Double, purity: Double, label: String) -> Unit = { _, _, _, _ -> },
     onDeleteHolding: (HoldingEntity) -> Unit = {},
-    onLiveMetalRefresh: () -> Unit = {}
+    onLiveMetalRefresh: () -> Unit = {},
+    balances: List<com.finvault.app.data.local.AccountBalance> = emptyList(),
+    onAccountClick: (com.finvault.app.data.local.AccountBalance) -> Unit = {}
 ) {
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var addingMetal by remember { mutableStateOf(false) }
@@ -130,10 +132,41 @@ fun PortfolioScreen(
 
         item {
             androidx.compose.material3.SecondaryTabRow(selectedTabIndex = section) {
-                listOf("Mutual funds", "Stocks", "Gold & Silver").forEachIndexed { i, label ->
+                listOf("Funds", "Stocks", "Gold", "Banks").forEachIndexed { i, label ->
                     androidx.compose.material3.Tab(selected = section == i, onClick = { section = i }, text = { Text(label) })
                 }
             }
+        }
+
+        if (section == 3) {
+            val accounts = visibleMoneyAccounts(balances)
+            item {
+                SectionHeader("Bank accounts & cards · tap to set balance", trailing = accounts.size.toString())
+            }
+            item {
+                FvCard(contentPadding = 8.dp) {
+                    accounts.forEach { account ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { onAccountClick(account) }
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconBadge(accountVisual(account.accountId))
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(account.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(
+                                    if (account.accountType == "LIABILITY") "Amount due" else "Balance",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(money(account.balanceMinor), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, softWrap = false)
+                        }
+                    }
+                }
+            }
+            return@LazyColumn
         }
 
         val shown = when (section) {

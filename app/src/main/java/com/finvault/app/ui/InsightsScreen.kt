@@ -417,7 +417,17 @@ private fun PaymentAccountCard(transactions: List<TransactionListItem>) {
                         Text(money(row.amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     }
                     Spacer(Modifier.height(6.dp))
-                    ProgressTrack(fraction = share, color = visual.color, height = 6.dp, modifier = Modifier.fillMaxWidth())
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ProgressTrack(fraction = share, color = visual.color, height = 6.dp, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "${(share * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(34.dp),
+                            textAlign = TextAlign.End
+                        )
+                    }
                 }
             }
         }

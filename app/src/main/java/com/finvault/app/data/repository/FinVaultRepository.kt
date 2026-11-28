@@ -147,7 +147,6 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             val dao = database.accountDao()
             val from = dao.getAccount(fromId) ?: error("Account not found.")
             val into = dao.getAccount(intoId) ?: error("Account not found.")
-            require(!from.isSystem) { "Built-in accounts can't be merged away." }
             require(from.accountType == into.accountType) { "Merge a bank into a bank, or a card into a card." }
 
             dao.moveJournalLines(fromId, intoId)
@@ -159,8 +158,11 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 deleteTransaction(id)
                 sms?.let { database.smsObservationDao().updateStatus(it, "MERGED") }
             }
-            database.merchantRuleDao().upsert(MerchantRuleEntity("acct:$fromId", MerchantRuleEntity.ACCOUNT_ALIAS, intoId))
-            dao.deleteAccount(fromId)
+            // Generic built-in accounts just hand over their transactions; they stay for future alerts.
+            if (!from.isSystem) {
+                database.merchantRuleDao().upsert(MerchantRuleEntity("acct:$fromId", MerchantRuleEntity.ACCOUNT_ALIAS, intoId))
+                dao.deleteAccount(fromId)
+            }
         }
     }
 
@@ -951,6 +953,10 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 AccountEntity(OTHER_OWN, "My other accounts", "ASSET", isSystem = true)
             )
         )
+        // Plain names for the generic accounts (older installs had "Primary Bank" etc.).
+        database.accountDao().rename(BANK, "Bank (a/c no. not in SMS)")
+        database.accountDao().rename(CREDIT_CARD, "Card (card no. not in SMS)")
+        database.accountDao().rename(OTHER_OWN, "Self transfers awaiting other bank")
         OWNER_NAMES.mapNotNull { MerchantKey.fromMerchant(it) }.forEach { key ->
             database.merchantRuleDao().upsert(MerchantRuleEntity(key, MerchantRuleEntity.OWNER, ""))
         }

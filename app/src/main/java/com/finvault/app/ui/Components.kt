@@ -75,6 +75,21 @@ fun categoryVisual(categoryId: String?): Visual = when (categoryId) {
     else -> Visual(Icons.Rounded.Receipt, FvColors.Slate)
 }
 
+/**
+ * Bank, cash and card accounts worth showing. The generic "no account number"
+ * accounts and the unmatched self-transfer holding account only appear when
+ * they actually hold money; Investments is shown in net worth instead.
+ */
+fun visibleMoneyAccounts(balances: List<com.finvault.app.data.local.AccountBalance>) = balances
+    .filter { it.accountType == "ASSET" || it.accountType == "LIABILITY" }
+    .filterNot { it.accountId == FinVaultRepository.INVESTMENTS }
+    .filterNot {
+        it.balanceMinor == 0L && it.accountId in setOf(
+            FinVaultRepository.BANK, FinVaultRepository.CREDIT_CARD, FinVaultRepository.OTHER_OWN
+        )
+    }
+    .sortedWith(compareBy({ it.accountType != "ASSET" }, { -kotlin.math.abs(it.balanceMinor) }))
+
 fun accountVisual(accountId: String?): Visual = when {
     accountId?.startsWith("bank_") == true -> Visual(Icons.Rounded.AccountBalance, FvColors.Blue)
     accountId?.startsWith("card_") == true -> Visual(Icons.Rounded.CreditCard, FvColors.Coral)

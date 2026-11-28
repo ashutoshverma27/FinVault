@@ -67,6 +67,9 @@ interface AccountDao {
     @Query("SELECT id FROM financial_transactions WHERE fromAccountId IS NOT NULL AND fromAccountId = toAccountId")
     suspend fun selfLoopTransactions(): List<String>
 
+    @Query("UPDATE accounts SET name = :name WHERE id = :id")
+    suspend fun rename(id: String, name: String): Int
+
     @Query("DELETE FROM accounts WHERE id = :id AND isSystem = 0")
     suspend fun deleteAccount(id: String): Int
 
