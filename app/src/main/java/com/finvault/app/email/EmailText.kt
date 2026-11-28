@@ -41,7 +41,7 @@ object EmailText {
         val sentences = body
             .replace('\u00A0', ' ')
             .split('\n', '\r', '|')
-            .flatMap { it.replace(Regex("""\s+"""), " ").split(Regex("""(?<=[.!?])\s+(?=[A-Z₹])""")) }
+            .flatMap { it.replace(Regex("""\s+"""), " ").split(Regex("""(?<=[.!?;])\s+(?=[A-Za-z₹])""")) }
             .map { it.trim() }
             .filter { it.isNotEmpty() && !noise.containsMatchIn(it) }
         val hits = sentences.indices.filter { moneyOrVerb.containsMatchIn(sentences[it]) }

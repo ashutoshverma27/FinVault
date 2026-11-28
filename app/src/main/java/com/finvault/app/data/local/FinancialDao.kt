@@ -90,6 +90,9 @@ interface HoldingDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<HoldingEntity>)
 
+    @Query("DELETE FROM holdings WHERE id = :id")
+    suspend fun deleteById(id: String)
+
     @Query("DELETE FROM holdings WHERE assetType = :assetType")
     suspend fun deleteType(assetType: String)
 

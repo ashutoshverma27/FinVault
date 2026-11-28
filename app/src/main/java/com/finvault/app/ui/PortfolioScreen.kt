@@ -4,6 +4,8 @@ import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,8 +56,21 @@ fun PortfolioScreen(
     onImportCas: (Uri, String) -> Unit,
     onRefreshPrices: () -> Unit,
     notify: (String) -> Unit,
-    onOpened: () -> Unit = {}
+    onOpened: () -> Unit = {},
+    onAddMetal: (metal: String, grams: Double, purity: Double, label: String) -> Unit = { _, _, _, _ -> },
+    onDeleteHolding: (HoldingEntity) -> Unit = {},
+    onLiveMetalRefresh: () -> Unit = {}
 ) {
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var addingMetal by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<HoldingEntity?>(null) }
+    // Gold & silver: refresh live every minute while that section is open.
+    androidx.compose.runtime.LaunchedEffect(section) {
+        while (section == 2) {
+            onLiveMetalRefresh()
+            kotlinx.coroutines.delay(60_000)
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(holdings.isNotEmpty()) { onOpened() }
     val context = LocalContext.current
     var pickedPdf by remember { mutableStateOf<Uri?>(null) }
@@ -66,7 +81,8 @@ fun PortfolioScreen(
 
     val total = holdings.sumOf { it.valueMinor }
     val mfTotal = holdings.filter { it.assetType == "MF" }.sumOf { it.valueMinor }
-    val stockTotal = total - mfTotal
+    val metalTotal = holdings.filter { it.assetType == "GOLD" || it.assetType == "SILVER" }.sumOf { it.valueMinor }
+    val stockTotal = total - mfTotal - metalTotal
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -84,7 +100,7 @@ fun PortfolioScreen(
                 Text(money(total), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Mutual funds ${money(mfTotal)} · Stocks ${money(stockTotal)}",
+                    "Mutual funds ${money(mfTotal)} · Stocks ${money(stockTotal)} · Gold & silver ${money(metalTotal)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -112,14 +128,114 @@ fun PortfolioScreen(
             }
         }
 
-        if (holdings.isNotEmpty()) {
-            item { SectionHeader("Holdings", trailing = holdings.size.toString()) }
-            item {
-                FvCard(contentPadding = 8.dp) {
-                    holdings.sortedByDescending { it.valueMinor }.forEach { HoldingRow(it) }
+        item {
+            androidx.compose.material3.SecondaryTabRow(selectedTabIndex = section) {
+                listOf("Mutual funds", "Stocks", "Gold & Silver").forEachIndexed { i, label ->
+                    androidx.compose.material3.Tab(selected = section == i, onClick = { section = i }, text = { Text(label) })
                 }
             }
         }
+
+        val shown = when (section) {
+            0 -> holdings.filter { it.assetType == "MF" }
+            1 -> holdings.filter { it.assetType == "STOCK" }
+            else -> holdings.filter { it.assetType == "GOLD" || it.assetType == "SILVER" }
+        }.sortedByDescending { it.valueMinor }
+
+        item {
+            SectionHeader(
+                when (section) { 0 -> "Mutual funds"; 1 -> "Stocks"; else -> "Gold & Silver" } + " · " + money(shown.sumOf { it.valueMinor }),
+                trailing = shown.size.toString()
+            )
+        }
+        if (section == 2) {
+            item {
+                Column {
+                    Button(onClick = { addingMetal = true }, shape = RoundedCornerShape(14.dp)) { Text("Add gold / silver") }
+                    Text(
+                        "Live price (updates every minute here): international spot × USD/INR + 6% import duty + 3% GST.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        if (shown.isNotEmpty()) {
+            item {
+                FvCard(contentPadding = 8.dp) {
+                    shown.forEach { h ->
+                        Box(Modifier.clickable { if (h.assetType == "GOLD" || h.assetType == "SILVER") deleting = h }) { HoldingRow(h) }
+                    }
+                }
+            }
+        } else {
+            item {
+                Text(
+                    if (section == 2) "No gold or silver added yet." else "Nothing here yet. Import a CAS PDF.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+
+    if (addingMetal) {
+        var metal by remember { mutableStateOf("GOLD") }
+        var purity by remember { mutableStateOf(0.999) }
+        var grams by remember { mutableStateOf("") }
+        var label by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { addingMetal = false },
+            title = { Text("Add gold / silver") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("GOLD" to "Gold", "SILVER" to "Silver").forEach { (id, text) ->
+                            androidx.compose.material3.FilterChip(
+                                selected = metal == id,
+                                onClick = { metal = id; purity = 0.999 },
+                                label = { Text(text) }
+                            )
+                        }
+                    }
+                    if (metal == "GOLD") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0.999 to "24K", 0.916 to "22K", 0.75 to "18K").forEach { (p, text) ->
+                                androidx.compose.material3.FilterChip(selected = purity == p, onClick = { purity = p }, label = { Text(text) })
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = grams, onValueChange = { grams = it }, singleLine = true,
+                        label = { Text("Weight (grams)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    OutlinedTextField(
+                        value = label, onValueChange = { label = it }, singleLine = true,
+                        label = { Text("Name (optional), e.g. PhonePe gold, Coins") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val g = grams.replace(",", "").toDoubleOrNull()
+                    if (g == null || g <= 0) notify("Enter the weight in grams") else {
+                        onAddMetal(metal, g, purity, label)
+                        addingMetal = false
+                    }
+                }) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { addingMetal = false }) { Text("Cancel") } }
+        )
+    }
+
+    deleting?.let { h ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Remove ${h.name}?") },
+            confirmButton = { TextButton(onClick = { onDeleteHolding(h); deleting = null }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+        )
     }
 
     pickedPdf?.let { uri ->
@@ -155,8 +271,13 @@ fun PortfolioScreen(
 
 @Composable
 private fun HoldingRow(holding: HoldingEntity) {
-    val visual = if (holding.assetType == "MF") Visual(Icons.AutoMirrored.Rounded.TrendingUp, FvColors.Purple)
-    else Visual(Icons.Rounded.ShowChart, FvColors.Sky)
+    val visual = when (holding.assetType) {
+        "MF" -> Visual(Icons.AutoMirrored.Rounded.TrendingUp, FvColors.Purple)
+        "GOLD" -> Visual(Icons.Rounded.ShowChart, FvColors.Amber)
+        "SILVER" -> Visual(Icons.Rounded.ShowChart, FvColors.Slate)
+        else -> Visual(Icons.Rounded.ShowChart, FvColors.Sky)
+    }
+    val isMetal = holding.assetType == "GOLD" || holding.assetType == "SILVER"
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -166,7 +287,8 @@ private fun HoldingRow(holding: HoldingEntity) {
         Column(Modifier.weight(1f)) {
             Text(holding.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2)
             Text(
-                "${"%,.3f".format(Locale.US, holding.units)} × ₹${"%,.2f".format(Locale.US, holding.price)} · ${holding.priceDate}",
+                if (isMetal) "₹${"%,.2f".format(Locale.US, holding.price)}/g (999) · ${holding.priceDate.ifBlank { "price pending" }}"
+                else "${"%,.3f".format(Locale.US, holding.units)} × ₹${"%,.2f".format(Locale.US, holding.price)} · ${holding.priceDate}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

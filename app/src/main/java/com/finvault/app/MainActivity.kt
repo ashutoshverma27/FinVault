@@ -347,6 +347,13 @@ private fun FinVaultApp(
                             }
                         },
                         notify = { notify(it) },
+                        onAddMetal = { metal, grams, purity, label ->
+                            portfolioViewModel.addMetal(metal, grams, purity, label) { result ->
+                                result.onSuccess { notify("Added") }.onFailure { notify(it.message ?: "Could not add") }
+                            }
+                        },
+                        onDeleteHolding = { portfolioViewModel.deleteHolding(it.id) },
+                        onLiveMetalRefresh = portfolioViewModel::refreshMetalsQuietly,
                         onOpened = {
                             portfolioViewModel.refreshIfStale { result ->
                                 result.onFailure { notify(it.message ?: "Could not update prices") }

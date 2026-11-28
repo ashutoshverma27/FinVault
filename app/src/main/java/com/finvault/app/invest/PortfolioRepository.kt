@@ -75,6 +75,40 @@ class PortfolioRepository(private val context: Context) {
     }
 
     /**
+     * Adds gold or silver held as [grams] of [purity] (0.999 / 0.916 / 0.75).
+     * Stored as fine-metal grams so it is valued at the 999 price.
+     */
+    suspend fun addMetal(metal: String, grams: Double, purity: Double, label: String) = withContext(Dispatchers.IO) {
+        require(metal == "GOLD" || metal == "SILVER")
+        require(grams > 0) { "Enter the weight in grams." }
+        val karat = when (purity) { 0.916 -> " 22K"; 0.75 -> " 18K"; else -> if (metal == "GOLD") " 24K" else " 999" }
+        val name = (label.trim().ifBlank { if (metal == "GOLD") "Gold" else "Silver" } + karat) +
+                " · " + "%.3f g".format(java.util.Locale.US, grams)
+        val quote = runCatching { MetalPrices.fetch()[metal] }.getOrNull()
+        dao.upsertAll(listOf(HoldingEntity(
+            id = "${metal}_${java.util.UUID.randomUUID()}",
+            isin = if (metal == "GOLD") "XAU" else "XAG",
+            name = name,
+            assetType = metal,
+            units = grams * purity,
+            price = quote?.price ?: 0.0,
+            priceDate = quote?.date ?: "",
+            source = "Manual"
+        )))
+    }
+
+    suspend fun deleteHolding(id: String) = withContext(Dispatchers.IO) { dao.deleteById(id) }
+
+    /** Live gold / silver refresh (two small requests). Keeps the last price if it fails. */
+    suspend fun refreshMetals(): Int = withContext(Dispatchers.IO) {
+        val metals = dao.getAll().filter { it.assetType == "GOLD" || it.assetType == "SILVER" }
+        if (metals.isEmpty()) return@withContext 0
+        val prices = MetalPrices.fetch()
+        metals.forEach { h -> prices[h.assetType]?.let { dao.updatePrice(h.id, it.price, it.date, h.name) } }
+        metals.size
+    }
+
+    /**
      * Updates every holding to the latest AMFI NAV / NSE end-of-day close and
      * the official scheme / company name. Returns how many holdings were priced.
      * Throws if a needed price source couldn't be reached.
@@ -93,7 +127,10 @@ class PortfolioRepository(private val context: Context) {
         } else emptyMap()
 
         var priced = 0
-        holdings.forEach { holding ->
+        if (holdings.any { it.assetType == "GOLD" || it.assetType == "SILVER" }) {
+            runCatching { priced += refreshMetals() }.onFailure { errors += "Gold / silver: ${it.message}" }
+        }
+        holdings.filter { it.assetType == "MF" || it.assetType == "STOCK" }.forEach { holding ->
             val quote = (if (holding.assetType == "MF") nav[holding.isin] ?: stocks[holding.isin] else stocks[holding.isin])
                 ?: return@forEach
             dao.updatePrice(holding.id, quote.price, quote.date, quote.name ?: holding.name)

@@ -33,6 +33,14 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun refreshPrices(onResult: (Result<Int>) -> Unit) = run { onResult(runCatching { repository.refreshPrices() }) }
 
+    fun addMetal(metal: String, grams: Double, purity: Double, label: String, onResult: (Result<Unit>) -> Unit) =
+        run { onResult(runCatching { repository.addMetal(metal, grams, purity, label) }) }
+
+    fun deleteHolding(id: String) { viewModelScope.launch { repository.deleteHolding(id) } }
+
+    /** Silent live refresh while the Gold & Silver tab is visible. */
+    fun refreshMetalsQuietly() { viewModelScope.launch { runCatching { repository.refreshMetals() } } }
+
     /** Called when the Wealth tab opens: refresh if prices are older than 12 hours. */
     fun refreshIfStale(onResult: (Result<Int>) -> Unit) {
         if (System.currentTimeMillis() - repository.lastRefreshMillis() > 12 * 60 * 60_000L && holdings.value.isNotEmpty()) {

@@ -43,7 +43,7 @@ object SmsParser {
 
     // A completed money movement verb. Required for every accepted message.
     private val transactionVerbPattern = Regex(
-        """(?i)\b(debited|credited|withdrawn|deposited|spent|paid|purchased?|transferred|received|sent|deducted|charged|refunded|reversed|txn|transaction)\b"""
+        """(?i)\b(debited|credited|withdrawn|deposited|deposit|spent|paid|purchased?|transferred|received|sent|deducted|charged|refunded|reversed|txn|transaction|credit(?!\s*card)|debit(?!\s*card))\b"""
     )
 
     // A reference to an account / card / payment rail.
@@ -87,11 +87,11 @@ object SmsParser {
     )
 
     private val debitPattern = Regex(
-        """(?i)\b(debited|withdrawn|spent|paid|purchased?|sent|deducted|charged|dr)\b"""
+        """(?i)\b(debited|withdrawn|spent|paid|purchased?|sent|deducted|charged|dr|debit(?!\s*card))\b"""
     )
 
     private val creditPattern = Regex(
-        """(?i)\b(credited|received|deposited|cr)\b"""
+        """(?i)\b(credited|received|deposited|deposit|cr|credit(?!\s*card|\s*limit))\b"""
     )
 
     private val refundPattern = Regex(
