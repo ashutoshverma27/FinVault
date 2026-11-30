@@ -205,7 +205,7 @@ fun PortfolioScreen(
                                 h?.statement?.let { st ->
                                     val left = (st.totalDueMinor - h.paidSinceStatementMinor).coerceAtLeast(0)
                                     Text(
-                                        "Last bill ${money(st.totalDueMinor)}" +
+                                        (if (st.source == "Estimated") "Est. bill " else "Last bill ") + money(st.totalDueMinor) +
                                                 (st.dueDateMillis?.let { " · due ${shortDate(it)}" } ?: "") +
                                                 if (left == 0L) " · Paid ✓" else " · ${money(left)} to pay",
                                         style = MaterialTheme.typography.bodySmall,

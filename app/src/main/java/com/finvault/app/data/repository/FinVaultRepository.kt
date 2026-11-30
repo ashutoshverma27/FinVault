@@ -735,7 +735,24 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         ownAccounts.forEach { account ->
             val ledgerNow = database.accountDao().getBalance(account.id)
             if (account.accountType == "LIABILITY") {
-                val statement = recon.latestStatement(account.id)
+                val billingDay = rules.get("billday:${account.id}")?.targetId?.toIntOrNull()
+                val cycle = billingDay?.let(::billingCycle)
+                val latest = recon.latestStatement(account.id)
+                val statement = when {
+                    cycle == null -> latest
+                    latest != null && latest.statementAtMillis >= cycle.second - 24L * 60 * 60 * 1000 -> latest
+                    else -> {
+                        val (prevStart, start) = cycle
+                        val billedExcluded = excludedCharges(account.id, prevStart).filter { it.occurredAt <= start }
+                        val billed = recon.chargedSince(account.id, prevStart) - recon.chargedSince(account.id, start) -
+                                billedExcluded.sumOf { it.amountMinor }
+                        CardStatementEntity(
+                            id = "${account.id}|estimated", cardAccountId = account.id,
+                            totalDueMinor = billed.coerceAtLeast(0), minDueMinor = null, dueDateMillis = null,
+                            statementAtMillis = start, source = "Estimated"
+                        )
+                    }
+                }
                 if (statement == null) {
                     // No statement seen: only spends since the last bill payment are owed
                     // (older history was settled). No payment on record → last 30 days.
@@ -756,12 +773,14 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     )
                     return@forEach
                 }
+                // New spends start right after the billing date, not when the statement alert arrived.
+                val since = if (cycle != null && statement.source != "Manual") cycle.second else statement.statementAtMillis
                 // Card balance (amount owed) is credit − debit; netDebitSince is debit − credit.
-                val expectedNow = statement.totalDueMinor - recon.netDebitSince(account.id, statement.statementAtMillis)
-                val unnamed = unnamedPayments(statement.statementAtMillis, statement.totalDueMinor)
-                val paid = recon.paidInto(account.id, statement.statementAtMillis) + unnamed.sumOf { it.amountMinor }
-                val excluded = excludedCharges(account.id, statement.statementAtMillis)
-                val charged = recon.chargedSince(account.id, statement.statementAtMillis) - excluded.sumOf { it.amountMinor }
+                val expectedNow = statement.totalDueMinor - recon.netDebitSince(account.id, since)
+                val unnamed = unnamedPayments(since, statement.totalDueMinor)
+                val paid = recon.paidInto(account.id, since) + unnamed.sumOf { it.amountMinor }
+                val excluded = excludedCharges(account.id, since)
+                val charged = recon.chargedSince(account.id, since) - excluded.sumOf { it.amountMinor }
                 result[account.id] = AccountHealth(
                     accountId = account.id,
                     reportedMinor = statement.totalDueMinor,
@@ -771,9 +790,10 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     paidSinceStatementMinor = paid,
                     dueNowMinor = (statement.totalDueMinor - paid + charged).coerceAtLeast(0),
                     newChargesMinor = charged,
-                    newSinceMillis = statement.statementAtMillis,
+                    newSinceMillis = since,
                     excludedIds = excluded.map { it.id }.toSet(),
-                    countedPaymentIds = (recon.paymentsInto(account.id, statement.statementAtMillis) + unnamed).map { it.id }.toSet()
+                    countedPaymentIds = (recon.paymentsInto(account.id, since) + unnamed).map { it.id }.toSet(),
+                    billingDay = billingDay
                 )
             } else {
                 val suffix = account.id.substringAfterLast('_')
@@ -822,6 +842,25 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 minDueMinor = null, dueDateMillis = null, statementAtMillis = now, source = "Manual"
             )
         )
+    }
+
+    /** Day of month (1–31) the card's statement is generated; null clears it. */
+    suspend fun setBillingDay(cardId: String, day: Int?) = withContext(Dispatchers.IO) {
+        val rules = database.merchantRuleDao()
+        if (day == null) rules.delete("billday:$cardId")
+        else rules.upsert(MerchantRuleEntity("billday:$cardId", MerchantRuleEntity.BILL_DAY, day.coerceIn(1, 31).toString()))
+    }
+
+    /** (previous cycle start, current cycle start): each cycle starts the day after a billing date. */
+    private fun billingCycle(day: Int): Pair<Long, Long> {
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone)
+        fun billDate(month: java.time.YearMonth) = month.atDay(minOf(day, month.lengthOfMonth()))
+        val thisMonth = java.time.YearMonth.from(today)
+        val last = billDate(thisMonth).takeIf { today.isAfter(it) } ?: billDate(thisMonth.minusMonths(1))
+        val previous = billDate(java.time.YearMonth.from(last).minusMonths(1))
+        fun startAfter(d: java.time.LocalDate) = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return startAfter(previous) to startAfter(last)
     }
 
     /** "Match bank": correct the app balance by the unexplained difference (an adjustment, not income/spending). */

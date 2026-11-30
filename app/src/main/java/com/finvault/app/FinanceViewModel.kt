@@ -62,6 +62,13 @@ class FinanceViewModel(application: Application) :
         }
     }
 
+    fun setBillingDay(cardId: String, day: Int?) {
+        viewModelScope.launch {
+            runCatching { repository.setBillingDay(cardId, day) }
+            healthTick.value++
+        }
+    }
+
     fun matchReported(accountId: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch { onResult(runCatching { repository.matchReported(accountId) }) }
     }

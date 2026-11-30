@@ -345,6 +345,10 @@ private fun FinVaultApp(
                                     .onFailure { notify(it.message ?: "Could not update due") }
                             }
                         },
+                        onSetBillingDay = { cardId, day ->
+                            viewModel.setBillingDay(cardId, day)
+                            notify(if (day == null) "Billing date cleared" else "Billing date set · spends after it count as new")
+                        },
                         onTransactionClick = { selectedTransaction = it }
                     )
 

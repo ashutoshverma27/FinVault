@@ -54,11 +54,13 @@ fun CardsScreen(
     contentPadding: PaddingValues,
     onSetChargeDue: (cardId: String, transactionId: String, due: Boolean, allFromMerchant: Boolean) -> Unit,
     onSetCardDue: (cardId: String, dueMinor: Long) -> Unit,
+    onSetBillingDay: (cardId: String, day: Int?) -> Unit,
     onTransactionClick: (TransactionListItem) -> Unit
 ) {
     val cards = remember(balances) { visibleMoneyAccounts(balances).filter { it.accountType == "LIABILITY" } }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     var settingDue by remember { mutableStateOf<AccountBalance?>(null) }
+    var settingBillDay by remember { mutableStateOf<AccountBalance?>(null) }
     var excluding by remember { mutableStateOf<Pair<String, TransactionListItem>?>(null) }
 
     LazyColumn(
@@ -120,7 +122,11 @@ fun CardsScreen(
                         Text(
                             h?.statement?.let { st ->
                                 val left = (st.totalDueMinor - h.paidSinceStatementMinor).coerceAtLeast(0)
-                                (if (st.source == "Manual") "Set by you ${money(st.totalDueMinor)}" else "Last bill ${money(st.totalDueMinor)}") +
+                                (when (st.source) {
+                                    "Manual" -> "Set by you ${money(st.totalDueMinor)}"
+                                    "Estimated" -> "Est. bill ${money(st.totalDueMinor)}"
+                                    else -> "Last bill ${money(st.totalDueMinor)}"
+                                }) + (h.billingDay?.let { " · bills on ${ordinal(it)}" } ?: "") +
                                         (st.dueDateMillis?.let { " · due ${shortDate(it)}" } ?: "") +
                                         if (left == 0L) " · paid" else " · ${money(left)} unpaid"
                             } ?: "No bill seen · counting since ${if (since > 0) shortDate(since) else "last payment"}",
@@ -144,7 +150,12 @@ fun CardsScreen(
 
                 if (open) {
                     Spacer(Modifier.height(12.dp))
-                    FilledTonalButton(onClick = { settingDue = card }) { Text("Set actual due") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = { settingDue = card }) { Text("Set actual due") }
+                        FilledTonalButton(onClick = { settingBillDay = card }) {
+                            Text(h?.billingDay?.let { "Billing date: ${ordinal(it)}" } ?: "Set billing date")
+                        }
+                    }
                     Text(
                         "Enter the outstanding shown in your bank / card app. Only spends after that are added.",
                         style = MaterialTheme.typography.labelSmall,
@@ -242,7 +253,47 @@ fun CardsScreen(
             dismissButton = { TextButton(onClick = { settingDue = null }) { Text("Cancel") } }
         )
     }
+
+    settingBillDay?.let { card ->
+        var text by remember(card.accountId) { mutableStateOf(health[card.accountId]?.billingDay?.toString().orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { settingBillDay = null },
+            title = { Text("Billing date for ${card.name}") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = text, onValueChange = { text = it.filter(Char::isDigit).take(2) }, singleLine = true,
+                        label = { Text("Day of month (1–31)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+                    Text(
+                        "Spends up to this date go into the bill; spends after it count as new (next bill).",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val day = text.toIntOrNull()
+                    if (day != null && day in 1..31) {
+                        onSetBillingDay(card.accountId, day)
+                        settingBillDay = null
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    if (health[card.accountId]?.billingDay != null) onSetBillingDay(card.accountId, null)
+                    settingBillDay = null
+                }) { Text(if (health[card.accountId]?.billingDay != null) "Clear" else "Cancel") }
+            }
+        )
+    }
 }
+
+private fun ordinal(day: Int): String =
+    day.toString() + if (day in 11..13) "th" else when (day % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
 
 @Composable
 private fun DueRow(item: TransactionListItem, counted: Boolean, onToggle: () -> Unit, onOpen: () -> Unit) {

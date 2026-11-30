@@ -116,6 +116,8 @@ data class MerchantRuleEntity(
         const val NOT_DUE = "NOT_DUE"
         /** [merchantKey] = "duemerchant:<card>:<merchant key>": never count this merchant in that card's due. */
         const val NOT_DUE_MERCHANT = "NOT_DUE_MERCHANT"
+        /** [merchantKey] = "billday:<card>": [targetId] = day of month the card's statement is generated. */
+        const val BILL_DAY = "BILL_DAY"
     }
 }
 
@@ -221,7 +223,9 @@ data class AccountHealth(
     /** Cards only: charges the user marked as not owed. */
     val excludedIds: Set<String> = emptySet(),
     /** Cards only: bill payments counted against the due (incl. ones that didn't name the card). */
-    val countedPaymentIds: Set<String> = emptySet()
+    val countedPaymentIds: Set<String> = emptySet(),
+    /** Cards only: day of month the statement is generated, if the user set it. */
+    val billingDay: Int? = null
 )
 
 /** A transaction joined with the display names of its accounts. */
