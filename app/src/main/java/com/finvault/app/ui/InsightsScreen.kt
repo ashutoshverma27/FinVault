@@ -2,6 +2,9 @@
 
 package com.finvault.app.ui
 
+import com.finvault.app.data.repository.FinVaultRepository
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -81,6 +84,7 @@ fun InsightsScreen(
     val previousExpense = trendByMonth[month.minusMonths(1).toString()] ?: 0L
     var sort by rememberSaveable { mutableStateOf(TransactionSort.NEWEST) }
     var openCategory by remember { mutableStateOf<MonthlyCategoryTotal?>(null) }
+    var openMetric by remember { mutableStateOf<String?>(null) }
     val sortedTransactions = remember(monthTransactions, sort) { sort.apply(monthTransactions) }
 
     LazyColumn(
@@ -97,7 +101,7 @@ fun InsightsScreen(
             MonthSwitcher(month = month, onPrevious = onPreviousMonth, onNext = onNextMonth)
         }
 
-        item { SummaryCard(summary, previousExpense) }
+        item { SummaryCard(summary, previousExpense, onIncomeClick = { openMetric = "INCOME" }, onInvestedClick = { openMetric = "INVESTED" }) }
 
         if (pendingSms.pendingCount > 0) {
             item { PendingSmsCard(pendingSms, onOpenSms) }
@@ -150,10 +154,37 @@ fun InsightsScreen(
         }
     }
 
+    val monthLabel = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault()))
+    openMetric?.let { metric ->
+        val income = metric == "INCOME"
+        // Same rules as the monthly summary query: INCOME rows, or transfers into / out of Investments.
+        val rows = monthTransactions.filter {
+            if (income) it.type == "INCOME"
+            else it.type == "TRANSFER" &&
+                    (it.toAccountId == FinVaultRepository.INVESTMENTS || it.fromAccountId == FinVaultRepository.INVESTMENTS)
+        }
+        TransactionListSheet(
+            title = if (income) "Income" else "Invested",
+            subtitle = "$monthLabel · ${rows.size} transactions" +
+                    if (!income && rows.any { it.fromAccountId == FinVaultRepository.INVESTMENTS }) " · withdrawals subtracted" else "",
+            amount = money(if (income) summary.incomeMinor else summary.investmentMinor),
+            visual = Visual(
+                if (income) Icons.AutoMirrored.Rounded.TrendingUp else Icons.Rounded.Insights,
+                if (income) FvColors.Income else FvColors.Invest
+            ),
+            transactions = rows,
+            onDismiss = { openMetric = null },
+            onTransactionClick = {
+                openMetric = null
+                onTransactionClick(it)
+            }
+        )
+    }
+
     openCategory?.let { category ->
         CategoryTransactionsSheet(
             category = category,
-            monthLabel = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
+            monthLabel = monthLabel,
             transactions = monthTransactions.filter {
                 (it.type == "EXPENSE" || it.type == "REFUND") && it.categoryId == category.categoryId
             },
@@ -202,9 +233,29 @@ private fun CategoryTransactionsSheet(
     onDismiss: () -> Unit,
     onTransactionClick: (TransactionListItem) -> Unit
 ) {
+    TransactionListSheet(
+        title = category.categoryName,
+        subtitle = "$monthLabel · ${transactions.size} transactions",
+        amount = money(category.amountMinor),
+        visual = categoryVisual(category.categoryId),
+        transactions = transactions,
+        onDismiss = onDismiss,
+        onTransactionClick = onTransactionClick
+    )
+}
+
+@Composable
+private fun TransactionListSheet(
+    title: String,
+    subtitle: String,
+    amount: String,
+    visual: Visual,
+    transactions: List<TransactionListItem>,
+    onDismiss: () -> Unit,
+    onTransactionClick: (TransactionListItem) -> Unit
+) {
     var sort by rememberSaveable { mutableStateOf(TransactionSort.HIGHEST) }
     val sorted = remember(transactions, sort) { sort.apply(transactions) }
-    val visual = categoryVisual(category.categoryId)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -223,14 +274,14 @@ private fun CategoryTransactionsSheet(
                     IconBadge(visual, size = 48.dp, iconSize = 24.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(category.categoryName, style = MaterialTheme.typography.titleLarge)
+                        Text(title, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            "$monthLabel · ${transactions.size} transactions",
+                            subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Text(money(category.amountMinor), style = MaterialTheme.typography.titleLarge, color = visual.color)
+                    Text(amount, style = MaterialTheme.typography.titleLarge, color = visual.color)
                 }
             }
             item { SortChips(sort) { sort = it } }
@@ -253,7 +304,12 @@ private fun CategoryTransactionsSheet(
 }
 
 @Composable
-private fun SummaryCard(summary: MonthlySummary, previousExpense: Long) {
+private fun SummaryCard(
+    summary: MonthlySummary,
+    previousExpense: Long,
+    onIncomeClick: () -> Unit,
+    onInvestedClick: () -> Unit
+) {
     val remaining = summary.incomeMinor - summary.expenseMinor - summary.investmentMinor
     val savingsRate = if (summary.incomeMinor > 0) {
         ((summary.incomeMinor - summary.expenseMinor).toFloat() / summary.incomeMinor).coerceIn(-1f, 1f)
@@ -274,8 +330,8 @@ private fun SummaryCard(summary: MonthlySummary, previousExpense: Long) {
 
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Metric(Modifier.weight(1f), "Income", money(summary.incomeMinor), FvColors.Income)
-            Metric(Modifier.weight(1f), "Invested", money(summary.investmentMinor), FvColors.Invest)
+            Metric(Modifier.weight(1f), "Income", money(summary.incomeMinor), FvColors.Income, onIncomeClick)
+            Metric(Modifier.weight(1f), "Invested", money(summary.investmentMinor), FvColors.Invest, onInvestedClick)
         }
 
         Spacer(Modifier.height(16.dp))
@@ -335,14 +391,20 @@ private fun ChangePill(current: Long, previous: Long) {
 }
 
 @Composable
-private fun Metric(modifier: Modifier, label: String, value: String, color: Color) {
+private fun Metric(modifier: Modifier, label: String, value: String, color: Color, onClick: () -> Unit) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onClick)
             .padding(14.dp)
     ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Show transactions",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        }
         Spacer(Modifier.height(4.dp))
         Text(value, style = MaterialTheme.typography.titleMedium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

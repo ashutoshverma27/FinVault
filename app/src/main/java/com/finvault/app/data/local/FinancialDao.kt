@@ -122,6 +122,22 @@ interface ReconciliationDao {
         """
     )
     suspend fun paidInto(accountId: String, afterMillis: Long): Long
+
+    /** New spends charged to a card (credits on the card account) after [afterMillis]. */
+    @Query(
+        """
+        SELECT COALESCE(SUM(j.creditMinor), 0)
+        FROM journal_lines j
+        JOIN journal_entries e ON e.id = j.journalEntryId
+        JOIN financial_transactions t ON t.id = e.transactionId
+        WHERE j.accountId = :accountId AND t.type != 'ADJUSTMENT' AND t.occurredAt > :afterMillis
+        """
+    )
+    suspend fun chargedSince(accountId: String, afterMillis: Long): Long
+
+    /** When the card bill was last paid (a transfer into the card), or null. */
+    @Query("SELECT MAX(occurredAt) FROM financial_transactions WHERE toAccountId = :accountId AND type = 'TRANSFER'")
+    suspend fun lastPaymentAt(accountId: String): Long?
 }
 
 @Dao

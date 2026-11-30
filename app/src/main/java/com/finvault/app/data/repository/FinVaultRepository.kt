@@ -712,16 +712,35 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         database.accountDao().getOwnSmsAccounts().forEach { account ->
             val ledgerNow = database.accountDao().getBalance(account.id)
             if (account.accountType == "LIABILITY") {
-                val statement = recon.latestStatement(account.id) ?: return@forEach
+                val statement = recon.latestStatement(account.id)
+                if (statement == null) {
+                    // No statement seen: only spends since the last bill payment are owed
+                    // (older history was settled). No payment on record → last 30 days.
+                    val since = recon.lastPaymentAt(account.id)
+                        ?: (System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000)
+                    val charged = recon.chargedSince(account.id, since)
+                    result[account.id] = AccountHealth(
+                        accountId = account.id,
+                        dueNowMinor = (charged - recon.paidInto(account.id, since)).coerceAtLeast(0),
+                        newChargesMinor = charged,
+                        newSinceMillis = since
+                    )
+                    return@forEach
+                }
                 // Card balance (amount owed) is credit − debit; netDebitSince is debit − credit.
                 val expectedNow = statement.totalDueMinor - recon.netDebitSince(account.id, statement.statementAtMillis)
+                val paid = recon.paidInto(account.id, statement.statementAtMillis)
+                val charged = recon.chargedSince(account.id, statement.statementAtMillis)
                 result[account.id] = AccountHealth(
                     accountId = account.id,
                     reportedMinor = statement.totalDueMinor,
                     reportedAt = statement.statementAtMillis,
                     differenceMinor = ledgerNow - expectedNow,
                     statement = statement,
-                    paidSinceStatementMinor = recon.paidInto(account.id, statement.statementAtMillis)
+                    paidSinceStatementMinor = paid,
+                    dueNowMinor = (statement.totalDueMinor - paid + charged).coerceAtLeast(0),
+                    newChargesMinor = charged,
+                    newSinceMillis = statement.statementAtMillis
                 )
             } else {
                 val suffix = account.id.substringAfterLast('_')

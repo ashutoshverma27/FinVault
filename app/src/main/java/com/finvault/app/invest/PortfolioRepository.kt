@@ -97,6 +97,31 @@ class PortfolioRepository(private val context: Context) {
         )))
     }
 
+    /** Adds a crypto holding: [coinId] is a CoinGecko id, [quantity] in coins. */
+    suspend fun addCrypto(coinId: String, quantity: Double, label: String) = withContext(Dispatchers.IO) {
+        require(quantity > 0) { "Enter the quantity." }
+        val symbol = CryptoPrices.symbol(coinId)
+        val quote = runCatching { CryptoPrices.fetch(listOf(coinId))[coinId] }.getOrNull()
+        dao.upsertAll(listOf(HoldingEntity(
+            id = "CRYPTO_${java.util.UUID.randomUUID()}",
+            isin = coinId,
+            name = label.trim().ifBlank { symbol } + " · " + "%,.8f".format(java.util.Locale.US, quantity).trimEnd('0').trimEnd('.') + " $symbol",
+            assetType = "CRYPTO",
+            units = quantity,
+            price = quote?.price ?: 0.0,
+            priceDate = quote?.date ?: "",
+            source = "Manual"
+        )))
+    }
+
+    /** Live crypto refresh (one request). Keeps the last price if it fails. */
+    suspend fun refreshCrypto(): Int = withContext(Dispatchers.IO) {
+        val coins = dao.getAll().filter { it.assetType == "CRYPTO" }
+        if (coins.isEmpty()) return@withContext 0
+        val prices = CryptoPrices.fetch(coins.map { it.isin })
+        coins.count { h -> prices[h.isin]?.let { dao.updatePrice(h.id, it.price, it.date, h.name); true } ?: false }
+    }
+
     suspend fun deleteHolding(id: String) = withContext(Dispatchers.IO) { dao.deleteById(id) }
 
     /** Live gold / silver refresh (two small requests). Keeps the last price if it fails. */
@@ -129,6 +154,9 @@ class PortfolioRepository(private val context: Context) {
         var priced = 0
         if (holdings.any { it.assetType == "GOLD" || it.assetType == "SILVER" }) {
             runCatching { priced += refreshMetals() }.onFailure { errors += "Gold / silver: ${it.message}" }
+        }
+        if (holdings.any { it.assetType == "CRYPTO" }) {
+            runCatching { priced += refreshCrypto() }.onFailure { errors += "Crypto: ${it.message}" }
         }
         holdings.filter { it.assetType == "MF" || it.assetType == "STOCK" }.forEach { holding ->
             val quote = (if (holding.assetType == "MF") nav[holding.isin] ?: stocks[holding.isin] else stocks[holding.isin])

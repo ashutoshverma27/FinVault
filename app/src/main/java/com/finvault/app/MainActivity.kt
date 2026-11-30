@@ -357,6 +357,12 @@ private fun FinVaultApp(
                         },
                         onDeleteHolding = { portfolioViewModel.deleteHolding(it.id) },
                         onLiveMetalRefresh = portfolioViewModel::refreshMetalsQuietly,
+                        onLiveCryptoRefresh = portfolioViewModel::refreshCryptoQuietly,
+                        onAddCrypto = { coin, quantity, label ->
+                            portfolioViewModel.addCrypto(coin, quantity, label) { result ->
+                                result.onSuccess { notify("Added") }.onFailure { notify(it.message ?: "Could not add") }
+                            }
+                        },
                         balances = balances,
                         onAccountClick = { balanceAccount = it },
                         health = accountHealth,

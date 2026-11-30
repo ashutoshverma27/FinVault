@@ -612,42 +612,57 @@ private fun SmsReviewCard(
         }
 
         Spacer(Modifier.height(12.dp))
+        // Buttons share the row width so they fit narrow screens / large font sizes (e.g. Galaxy S21 FE).
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val compact = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
             if (autoAdded) {
-                TextButton(onClick = onIgnore) {
-                    Text("Remove", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onIgnore, contentPadding = compact) {
+                    ButtonLabel("Remove", color = MaterialTheme.colorScheme.error)
                 }
-                OutlinedButton(onClick = onReview) {
+                OutlinedButton(onClick = onReview, modifier = Modifier.weight(1f), contentPadding = compact) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Edit")
+                    Spacer(Modifier.width(4.dp))
+                    ButtonLabel("Edit")
                 }
-                Button(onClick = { onQuickAdd(TransactionCommand("", 0, TransactionCommand.Type.EXPENSE)) }) {
+                Button(
+                    onClick = { onQuickAdd(TransactionCommand("", 0, TransactionCommand.Type.EXPENSE)) },
+                    modifier = Modifier.weight(1.4f),
+                    contentPadding = compact
+                ) {
                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Looks good")
+                    Spacer(Modifier.width(4.dp))
+                    ButtonLabel("Looks good")
                 }
                 return@Row
             }
-            TextButton(onClick = onIgnore) { Text("Ignore") }
+            TextButton(onClick = onIgnore, contentPadding = compact) { ButtonLabel("Ignore") }
             if (!item.manualOnly) {
-                OutlinedButton(onClick = onReview) {
+                OutlinedButton(onClick = onReview, modifier = Modifier.weight(1f), contentPadding = compact) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Edit")
+                    Spacer(Modifier.width(4.dp))
+                    ButtonLabel("Edit")
                 }
-                Button(onClick = { draftToCommand(draft)?.let(onQuickAdd) }) {
+                Button(
+                    onClick = { draftToCommand(draft)?.let(onQuickAdd) },
+                    modifier = Modifier.weight(1f),
+                    contentPadding = compact
+                ) {
                     Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Add")
+                    Spacer(Modifier.width(4.dp))
+                    ButtonLabel("Add")
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ButtonLabel(text: String, color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified) {
+    Text(text, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
 }
 
 /** Header shown above the form when reviewing an SMS in the bottom sheet. */

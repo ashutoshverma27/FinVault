@@ -36,6 +36,11 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     fun addMetal(metal: String, grams: Double, purity: Double, label: String, onResult: (Result<Unit>) -> Unit) =
         run { onResult(runCatching { repository.addMetal(metal, grams, purity, label) }) }
 
+    fun addCrypto(coinId: String, quantity: Double, label: String, onResult: (Result<Unit>) -> Unit) =
+        run { onResult(runCatching { repository.addCrypto(coinId, quantity, label) }) }
+
+    fun refreshCryptoQuietly() { viewModelScope.launch { runCatching { repository.refreshCrypto() } } }
+
     fun deleteHolding(id: String) { viewModelScope.launch { repository.deleteHolding(id) } }
 
     /** Silent live refresh while the Gold & Silver tab is visible. */

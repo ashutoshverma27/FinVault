@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.CurrencyBitcoin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,7 @@ import com.google.android.gms.auth.api.identity.Identity
 import android.net.Uri
 import java.util.Locale
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PortfolioScreen(
     holdings: List<HoldingEntity>,
@@ -60,6 +62,8 @@ fun PortfolioScreen(
     onAddMetal: (metal: String, grams: Double, purity: Double, label: String) -> Unit = { _, _, _, _ -> },
     onDeleteHolding: (HoldingEntity) -> Unit = {},
     onLiveMetalRefresh: () -> Unit = {},
+    onAddCrypto: (coinId: String, quantity: Double, label: String) -> Unit = { _, _, _ -> },
+    onLiveCryptoRefresh: () -> Unit = {},
     balances: List<com.finvault.app.data.local.AccountBalance> = emptyList(),
     onAccountClick: (com.finvault.app.data.local.AccountBalance) -> Unit = {},
     health: Map<String, com.finvault.app.data.local.AccountHealth> = emptyMap(),
@@ -67,11 +71,16 @@ fun PortfolioScreen(
 ) {
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var addingMetal by remember { mutableStateOf(false) }
+    var addingCrypto by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<HoldingEntity?>(null) }
     // Gold & silver: refresh live every minute while that section is open.
     androidx.compose.runtime.LaunchedEffect(section) {
         while (section == 2) {
             onLiveMetalRefresh()
+            kotlinx.coroutines.delay(60_000)
+        }
+        while (section == 3) {
+            onLiveCryptoRefresh()
             kotlinx.coroutines.delay(60_000)
         }
     }
@@ -86,7 +95,8 @@ fun PortfolioScreen(
     val total = holdings.sumOf { it.valueMinor }
     val mfTotal = holdings.filter { it.assetType == "MF" }.sumOf { it.valueMinor }
     val metalTotal = holdings.filter { it.assetType == "GOLD" || it.assetType == "SILVER" }.sumOf { it.valueMinor }
-    val stockTotal = total - mfTotal - metalTotal
+    val cryptoTotal = holdings.filter { it.assetType == "CRYPTO" }.sumOf { it.valueMinor }
+    val stockTotal = total - mfTotal - metalTotal - cryptoTotal
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -104,7 +114,8 @@ fun PortfolioScreen(
                 Text(money(total), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Mutual funds ${money(mfTotal)} · Stocks ${money(stockTotal)} · Gold & silver ${money(metalTotal)}",
+                    "Mutual funds ${money(mfTotal)} · Stocks ${money(stockTotal)} · Gold & silver ${money(metalTotal)}" +
+                            if (cryptoTotal > 0) " · Crypto ${money(cryptoTotal)}" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -133,17 +144,32 @@ fun PortfolioScreen(
         }
 
         item {
-            androidx.compose.material3.SecondaryTabRow(selectedTabIndex = section) {
-                listOf("Funds", "Stocks", "Gold", "Banks").forEachIndexed { i, label ->
+            androidx.compose.material3.SecondaryScrollableTabRow(selectedTabIndex = section, edgePadding = 0.dp) {
+                listOf("Funds", "Stocks", "Gold", "Crypto", "Banks").forEachIndexed { i, label ->
                     androidx.compose.material3.Tab(selected = section == i, onClick = { section = i }, text = { Text(label) })
                 }
             }
         }
 
-        if (section == 3) {
-            val accounts = visibleMoneyAccounts(balances)
+        if (section == 4) {
+            val cards = false
+            val accounts = visibleMoneyAccounts(balances).filter { it.accountType != "LIABILITY" }
             item {
-                SectionHeader("Bank accounts & cards · tap to set balance", trailing = accounts.size.toString())
+                SectionHeader(
+                    if (cards) "Credit cards · due now" else "Bank accounts · tap to set balance",
+                    trailing = if (cards) money(accounts.sumOf { health[it.accountId]?.dueNowMinor ?: it.balanceMinor })
+                    else accounts.size.toString()
+                )
+            }
+            if (accounts.isEmpty()) {
+                item {
+                    Text(
+                        if (cards) "No credit cards detected yet." else "No bank accounts detected yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                return@LazyColumn
             }
             item {
                 FvCard(contentPadding = 8.dp) {
@@ -159,14 +185,18 @@ fun PortfolioScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(account.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                 Text(
-                                    if (account.accountType == "LIABILITY") "Amount due" else "Balance",
+                                    if (cards) {
+                                        val newPart = h?.takeIf { it.newChargesMinor > 0 }?.let { "New spends ${money(it.newChargesMinor)}" }
+                                        val since = h?.newSinceMillis?.let { " since ${shortDate(it)}" }.orEmpty()
+                                        (newPart?.plus(since) ?: "No new spends$since")
+                                    } else "Balance",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 h?.statement?.let { st ->
                                     val left = (st.totalDueMinor - h.paidSinceStatementMinor).coerceAtLeast(0)
                                     Text(
-                                        "Bill ${money(st.totalDueMinor)}" +
+                                        "Last bill ${money(st.totalDueMinor)}" +
                                                 (st.dueDateMillis?.let { " · due ${shortDate(it)}" } ?: "") +
                                                 if (left == 0L) " · Paid ✓" else " · ${money(left)} to pay",
                                         style = MaterialTheme.typography.bodySmall,
@@ -185,7 +215,10 @@ fun PortfolioScreen(
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(money(account.balanceMinor), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, softWrap = false)
+                                Text(
+                                    money(if (cards) h?.dueNowMinor ?: account.balanceMinor else account.balanceMinor),
+                                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, softWrap = false
+                                )
                                 if ((h?.differenceMinor ?: 0L) != 0L) {
                                     TextButton(onClick = { onMatchReported(account) }) { Text("Match") }
                                 }
@@ -200,12 +233,13 @@ fun PortfolioScreen(
         val shown = when (section) {
             0 -> holdings.filter { it.assetType == "MF" }
             1 -> holdings.filter { it.assetType == "STOCK" }
+            3 -> holdings.filter { it.assetType == "CRYPTO" }
             else -> holdings.filter { it.assetType == "GOLD" || it.assetType == "SILVER" }
         }.sortedByDescending { it.valueMinor }
 
         item {
             SectionHeader(
-                when (section) { 0 -> "Mutual funds"; 1 -> "Stocks"; else -> "Gold & Silver" } + " · " + money(shown.sumOf { it.valueMinor }),
+                when (section) { 0 -> "Mutual funds"; 1 -> "Stocks"; 3 -> "Crypto"; else -> "Gold & Silver" } + " · " + money(shown.sumOf { it.valueMinor }),
                 trailing = shown.size.toString()
             )
         }
@@ -221,18 +255,34 @@ fun PortfolioScreen(
                 }
             }
         }
+        if (section == 3) {
+            item {
+                Column {
+                    Button(onClick = { addingCrypto = true }, shape = RoundedCornerShape(14.dp)) { Text("Add crypto") }
+                    Text(
+                        "Live ₹ price from CoinGecko, updated every minute here. Tap a coin to remove it.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
         if (shown.isNotEmpty()) {
             item {
                 FvCard(contentPadding = 8.dp) {
                     shown.forEach { h ->
-                        Box(Modifier.clickable { if (h.assetType == "GOLD" || h.assetType == "SILVER") deleting = h }) { HoldingRow(h) }
+                        Box(Modifier.clickable { if (h.assetType == "GOLD" || h.assetType == "SILVER" || h.assetType == "CRYPTO") deleting = h }) { HoldingRow(h) }
                     }
                 }
             }
         } else {
             item {
                 Text(
-                    if (section == 2) "No gold or silver added yet." else "Nothing here yet. Import a CAS PDF.",
+                    when (section) {
+                        2 -> "No gold or silver added yet."
+                        3 -> "No crypto added yet."
+                        else -> "Nothing here yet. Import a CAS PDF."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -290,6 +340,50 @@ fun PortfolioScreen(
         )
     }
 
+    if (addingCrypto) {
+        var coin by remember { mutableStateOf(com.finvault.app.invest.CryptoPrices.COINS.first().first) }
+        var quantity by remember { mutableStateOf("") }
+        var label by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { addingCrypto = false },
+            title = { Text("Add crypto") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.foundation.layout.FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.finvault.app.invest.CryptoPrices.COINS.forEach { (id, symbol) ->
+                            androidx.compose.material3.FilterChip(
+                                selected = coin == id,
+                                onClick = { coin = id },
+                                label = { Text(symbol) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = quantity, onValueChange = { quantity = it }, singleLine = true,
+                        label = { Text("Quantity (${com.finvault.app.invest.CryptoPrices.symbol(coin)})") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                    )
+                    OutlinedTextField(
+                        value = label, onValueChange = { label = it }, singleLine = true,
+                        label = { Text("Name (optional), e.g. CoinDCX, WazirX") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val q = quantity.replace(",", "").toDoubleOrNull()
+                    if (q == null || q <= 0) notify("Enter the quantity") else {
+                        onAddCrypto(coin, q, label)
+                        addingCrypto = false
+                    }
+                }) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { addingCrypto = false }) { Text("Cancel") } }
+        )
+    }
+
     deleting?.let { h ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -336,6 +430,7 @@ private fun HoldingRow(holding: HoldingEntity) {
         "MF" -> Visual(Icons.AutoMirrored.Rounded.TrendingUp, FvColors.Purple)
         "GOLD" -> Visual(Icons.Rounded.ShowChart, FvColors.Amber)
         "SILVER" -> Visual(Icons.Rounded.ShowChart, FvColors.Slate)
+        "CRYPTO" -> Visual(Icons.Rounded.CurrencyBitcoin, FvColors.Orange)
         else -> Visual(Icons.Rounded.ShowChart, FvColors.Sky)
     }
     val isMetal = holding.assetType == "GOLD" || holding.assetType == "SILVER"
@@ -349,6 +444,7 @@ private fun HoldingRow(holding: HoldingEntity) {
             Text(holding.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2)
             Text(
                 if (isMetal) "₹${"%,.2f".format(Locale.US, holding.price)}/g (999) · ${holding.priceDate.ifBlank { "price pending" }}"
+                else if (holding.assetType == "CRYPTO") "₹${"%,.2f".format(Locale.US, holding.price)} per coin · ${holding.priceDate.ifBlank { "price pending" }}"
                 else "${"%,.3f".format(Locale.US, holding.units)} × ₹${"%,.2f".format(Locale.US, holding.price)} · ${holding.priceDate}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

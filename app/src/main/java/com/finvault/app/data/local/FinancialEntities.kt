@@ -204,7 +204,16 @@ data class AccountHealth(
     val differenceMinor: Long? = null,
     val statement: CardStatementEntity? = null,
     /** Paid towards [statement] since it was generated. */
-    val paidSinceStatementMinor: Long = 0
+    val paidSinceStatementMinor: Long = 0,
+    /**
+     * Cards only: what is really owed now = unpaid statement + new spends since it
+     * (or spends since the last bill payment when no statement was captured).
+     */
+    val dueNowMinor: Long? = null,
+    /** Cards only: spends since the statement / last payment. */
+    val newChargesMinor: Long = 0,
+    /** Cards only: start of the "new spends" window. */
+    val newSinceMillis: Long? = null
 )
 
 /** A transaction joined with the display names of its accounts. */
