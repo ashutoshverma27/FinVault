@@ -37,6 +37,19 @@ import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import android.app.Activity
+import androidx.activity.result.IntentSenderRequest
+import com.finvault.app.email.GmailSync
+import com.finvault.app.email.MailNotificationListener
+import com.google.android.gms.auth.api.identity.Identity
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -78,6 +91,16 @@ import com.finvault.app.sms.SmsImportScheduler
 import com.finvault.app.sms.SmsImportWorker
 import com.finvault.app.sms.SmsParser
 
+enum class InboxSource(val label: String) {
+    ALL("All"), SMS("SMS"), EMAIL("Email");
+
+    fun matches(item: SmsObservationEntity): Boolean = when (this) {
+        ALL -> true
+        SMS -> !item.sender.startsWith("EMAIL:")
+        EMAIL -> item.sender.startsWith("EMAIL:")
+    }
+}
+
 /** Decrypted body plus a fresh parse, used for suggestions in the UI. */
 data class SmsDetails(val body: String, val parsed: ParsedSms?)
 
@@ -100,7 +123,7 @@ fun smsDraft(item: SmsObservationEntity, details: SmsDetails): TransactionDraft 
         toAccountId = parsed?.suggestedDestinationId ?: FinVaultRepository.CASH,
         expenseCategoryId = category?.takeIf { it.startsWith("expense_") } ?: FinVaultRepository.GENERAL_EXPENSE,
         incomeCategoryId = category?.takeIf { it.startsWith("income_") } ?: FinVaultRepository.OTHER_INCOME,
-        note = "From SMS · ${prettySender(item.sender)}"
+        note = (if (item.sender.startsWith("EMAIL:")) "From email · " else "From SMS · ") + prettySender(item.sender)
     )
 }
 
@@ -144,9 +167,20 @@ fun SmsScreen(
     onConfirm: (SmsObservationEntity) -> Unit,
     onConfirmAll: () -> Unit,
     onEditAutoPosted: (SmsObservationEntity) -> Unit,
-    onRemoveAutoPosted: (SmsObservationEntity) -> Unit
+    onRemoveAutoPosted: (SmsObservationEntity) -> Unit,
+    emailStatus: GmailSync.Status,
+    emailTransactions: Int,
+    onEmailAuthorized: () -> Unit,
+    onSyncEmail: () -> Unit,
+    onDisconnectEmail: () -> Unit,
+    notify: (String) -> Unit
 ) {
     val accountNames = remember(accounts) { accounts.associate { it.id to it.name } }
+    var source by rememberSaveable { mutableStateOf(InboxSource.ALL) }
+    val allPending = pending
+    val allAuto = autoPosted
+    @Suppress("NAME_SHADOWING") val pending = remember(allPending, source) { allPending.filter(source::matches) }
+    @Suppress("NAME_SHADOWING") val autoPosted = remember(allAuto, source) { allAuto.filter(source::matches) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -158,7 +192,23 @@ fun SmsScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { SmsStatusCard() }
+        item {
+            SourcesCard(emailStatus, emailTransactions, onEmailAuthorized, onSyncEmail, onDisconnectEmail, notify)
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InboxSource.entries.forEach { option ->
+                    val n = (allPending + allAuto).count(option::matches)
+                    FilterChip(
+                        selected = source == option,
+                        onClick = { source = option },
+                        label = { Text("${option.label} · $n") },
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            }
+        }
 
         if (pending.isEmpty() && autoPosted.isEmpty()) {
             item {
@@ -166,7 +216,7 @@ fun SmsScreen(
                     EmptyState(
                         visual = Visual(Icons.Rounded.DoneAll, FvColors.Mint),
                         title = "All caught up",
-                        body = "Bank and card SMS are added to your ledger automatically. New ones show up here so you can check them."
+                        body = "Bank and card alerts from SMS and email are added to your ledger automatically. New ones show up here so you can check them."
                     )
                 }
             }
@@ -208,7 +258,7 @@ fun SmsScreen(
             if (autoPostedCount > autoPosted.size) {
                 item {
                     Text(
-                        "Showing the latest ${autoPosted.size} of $autoPostedCount.",
+                        "Showing the latest ${autoPosted.size} of $autoPostedCount (all sources).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp)
@@ -236,7 +286,7 @@ fun SmsScreen(
             if (pendingCount > pending.size) {
                 item {
                     Text(
-                        "Showing the latest ${pending.size} of $pendingCount. Review these to see more.",
+                        "Showing the latest ${pending.size} of $pendingCount (all sources). Review these to see more.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp)
@@ -248,7 +298,14 @@ fun SmsScreen(
 }
 
 @Composable
-private fun SmsStatusCard() {
+private fun SourcesCard(
+    email: GmailSync.Status,
+    emailTransactions: Int,
+    onEmailAuthorized: () -> Unit,
+    onSyncEmail: () -> Unit,
+    onDisconnectEmail: () -> Unit,
+    notify: (String) -> Unit
+) {
     val context = LocalContext.current
     var permissionTick by remember { mutableIntStateOf(0) }
     var deniedOnce by rememberSaveable { mutableStateOf(false) }
@@ -260,6 +317,7 @@ private fun SmsStatusCard() {
             ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
         granted(Manifest.permission.READ_SMS) to granted(Manifest.permission.RECEIVE_SMS)
     }
+    val mailListener = remember(permissionTick) { MailNotificationListener.isEnabled(context) }
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -267,64 +325,42 @@ private fun SmsStatusCard() {
         permissionTick++
         val readGranted = result[Manifest.permission.READ_SMS] == true ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
-        if (readGranted) {
-            SmsImportScheduler.startOrResume(context)
-        }
+        if (readGranted) SmsImportScheduler.startOrResume(context)
         if (result.values.any { !it }) deniedOnce = true
     }
-
-    val requestPermissions = {
-        launcher.launch(arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS))
+    val requestSms = {
+        val perms = mutableListOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)
+        if (android.os.Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
+        launcher.launch(perms.toTypedArray())
     }
-
     val openSettings = {
         context.startActivity(
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }
-
-    if (!hasRead) {
-        FvCard {
-            IconBadge(Visual(Icons.Rounded.Sms, FvColors.Mint), size = 52.dp, iconSize = 26.dp)
-            Spacer(Modifier.height(14.dp))
-            Text("Track spending automatically", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "FinVault can read your bank, card and UPI alerts and suggest transactions. You approve each one.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(14.dp))
-            PrivacyPoint(Icons.Rounded.Lock, "Processed on this device — nothing is uploaded")
-            PrivacyPoint(Icons.Rounded.Block, "OTPs, promotions and personal chats are never saved")
-            PrivacyPoint(Icons.Rounded.EnhancedEncryption, "Saved message text is encrypted")
-            Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = requestPermissions,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(16.dp)
-            ) { Text("Allow SMS access", fontWeight = FontWeight.SemiBold) }
-            if (deniedOnce) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Permission was denied. If Android no longer asks, enable SMS for FinVault in Settings.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                TextButton(onClick = openSettings) { Text("Open app settings") }
-            }
-        }
-        return
+    val openListenerSettings = {
+        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    // Permission granted: show sync status.
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) onEmailAuthorized() else notify("Gmail access was not granted")
+    }
+    val connectGmail = {
+        Identity.getAuthorizationClient(context).authorize(GmailSync.request)
+            .addOnSuccessListener { result ->
+                val pending = result.pendingIntent
+                if (result.hasResolution() && pending != null) {
+                    consent.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+                } else onEmailAuthorized()
+            }
+            .addOnFailureListener { notify("Gmail sign-in failed: ${it.message}") }
+        Unit
+    }
+
     val workManager = remember { WorkManager.getInstance(context) }
     val workFlow = remember { workManager.getWorkInfosForUniqueWorkFlow(SmsImportWorker.UNIQUE_WORK_NAME) }
     val workInfos by workFlow.collectAsState(initial = emptyList())
-
     val active = workInfos.firstOrNull { it.state == WorkInfo.State.RUNNING }
         ?: workInfos.firstOrNull { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
     val latest = active ?: workInfos.lastOrNull()
@@ -334,76 +370,126 @@ private fun SmsStatusCard() {
     val found = latest?.let {
         maxOf(it.progress.getLong(SmsImportWorker.KEY_INSERTED, 0L), it.outputData.getLong(SmsImportWorker.KEY_INSERTED, 0L))
     } ?: 0L
-    val failed = latest?.state == WorkInfo.State.FAILED
-    val error = latest?.outputData?.getString(SmsImportWorker.KEY_ERROR)
-    val running = active != null
+    val smsFailed = latest?.state == WorkInfo.State.FAILED
+    val smsError = latest?.outputData?.getString(SmsImportWorker.KEY_ERROR)
+    val smsRunning = active != null && hasRead
 
     FvCard {
+        Text("SOURCES", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+
+        SourceRow(
+            icon = Icons.Rounded.Sms,
+            title = "SMS",
+            subtitle = when {
+                !hasRead -> "Read bank, card and UPI alerts on this device"
+                smsRunning -> "Scanning… $scanned checked · $found found"
+                smsFailed -> smsError ?: "Scan stopped"
+                scanned > 0 -> "$scanned checked · $found found"
+                else -> "Inbox scanned"
+            },
+            connected = hasRead,
+            live = hasReceive,
+            running = smsRunning,
+            error = smsFailed,
+            action = when {
+                !hasRead -> "Allow" to (if (deniedOnce) openSettings else requestSms)
+                !hasReceive -> "Go live" to (if (deniedOnce) openSettings else requestSms)
+                else -> "Sync" to { SmsImportScheduler.startOrResume(context) }
+            },
+            actionEnabled = !smsRunning
+        )
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 4.dp))
+
+        SourceRow(
+            icon = Icons.Rounded.Email,
+            title = "Email",
+            subtitle = when {
+                !email.connected -> "Read-only Gmail bank and card alerts"
+                email.needsReconnect -> "Permission expired — reconnect"
+                email.inProgress -> "Scanning… ${email.lastScanned} checked · ${email.lastDetected} found"
+                email.lastError != null -> email.lastError
+                email.lastRunMillis == 0L -> "First sync pending"
+                else -> "${email.totalScanned} checked · $emailTransactions found · ${dateTimeLabel(email.lastRunMillis)}"
+            },
+            connected = email.connected && !email.needsReconnect,
+            live = mailListener,
+            running = email.inProgress,
+            error = email.lastError != null && !email.inProgress,
+            action = when {
+                !email.connected || email.needsReconnect -> "Connect" to connectGmail
+                !mailListener -> "Go live" to openListenerSettings
+                else -> "Sync" to onSyncEmail
+            },
+            onDisconnect = if (email.connected) onDisconnectEmail else null
+        )
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Processed on device · OTPs and chats are never saved · alerts that arrive by both SMS and email count once",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SourceRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    connected: Boolean,
+    live: Boolean,
+    running: Boolean,
+    error: Boolean,
+    action: Pair<String, () -> Unit>,
+    actionEnabled: Boolean = true,
+    onDisconnect: (() -> Unit)? = null
+) {
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(
-                Visual(
-                    if (failed) Icons.Rounded.Warning else Icons.Rounded.Sms,
-                    if (failed) FvColors.Coral else FvColors.Mint
-                )
-            )
+            IconBadge(Visual(if (error) Icons.Rounded.Warning else icon, if (error) FvColors.Coral else FvColors.Mint))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.width(8.dp))
                     when {
-                        running -> "Scanning messages…"
-                        failed -> "Scan stopped"
-                        else -> "SMS detection is on"
-                    },
-                    style = MaterialTheme.typography.titleMedium
-                )
+                        !connected -> Pill("Off", FvColors.Slate)
+                        live -> Pill("Live", FvColors.Mint, icon = Icons.Rounded.Check)
+                        else -> Pill("Periodic", FvColors.Amber)
+                    }
+                }
                 Text(
-                    when {
-                        failed -> error ?: "Something went wrong. Try again."
-                        scanned > 0 -> "$scanned messages checked · $found transactions found"
-                        else -> "Checks your inbox for bank and card alerts."
-                    },
+                    subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (error) FvColors.Coral else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-
-        if (running) {
-            Spacer(Modifier.height(14.dp))
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(4.dp))
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Pill(
-                text = if (hasReceive) "Live detection on" else "Live detection off",
-                color = if (hasReceive) FvColors.Mint else FvColors.Amber,
-                icon = if (hasReceive) Icons.Rounded.Check else Icons.Rounded.Info
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.width(8.dp))
             FilledTonalButton(
-                onClick = { SmsImportScheduler.startOrResume(context) },
-                enabled = !running
-            ) {
-                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (failed) "Retry" else "Check now")
-            }
-            if (!hasReceive) {
-                OutlinedButton(onClick = if (deniedOnce) openSettings else requestPermissions) {
-                    Text("Turn on live detection")
+                onClick = action.second,
+                enabled = actionEnabled,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+            ) { Text(action.first) }
+            if (onDisconnect != null) {
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Disconnect") }, onClick = { menu = false; onDisconnect() })
+                    }
                 }
             }
+        }
+        if (running) {
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)))
         }
     }
 }
@@ -575,7 +661,10 @@ fun SmsReviewHeader(item: SmsObservationEntity, details: SmsDetails) {
             .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Sms, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            Icon(
+                if (item.sender.startsWith("EMAIL:")) Icons.Rounded.Email else Icons.Rounded.Sms, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp)
+            )
             Spacer(Modifier.width(8.dp))
             Text(
                 "${prettySender(item.sender)} · ${dateTimeLabel(item.receivedAt)}",

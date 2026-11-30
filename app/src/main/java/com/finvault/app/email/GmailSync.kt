@@ -35,9 +35,10 @@ object GmailSync {
     private const val KEY_LAST_SYNC = "last_sync_seconds"
     private const val KEY_NEEDS_RECONNECT = "needs_reconnect"
     private const val FIRST_SYNC_DAYS = 180
-    private const val PAGE_SIZE = 100
-    private const val PAGES_PER_RUN = 3
-    private const val PARALLEL_FETCHES = 4
+    private const val PAGE_SIZE = 250
+    private const val PARALLEL_FETCHES = 10
+    private const val RECENT_PAGE_SIZE = 50
+    private const val KEY_LAST_RECENT = "last_recent_seconds"
     private const val KEY_BACKLOG_QUERY = "backlog_query"
     private const val KEY_BACKLOG_STARTED = "backlog_started_seconds"
     private const val KEY_PAGE_TOKEN = "page_token"
@@ -47,14 +48,14 @@ object GmailSync {
      * and Trash. No keyword filter: the parser decides what is a transaction, so
      * alerts worded differently (e.g. "NEFT credit", "salary deposited") aren't missed.
      */
-    private const val QUERY = "-in:spam -in:trash"
+    private const val QUERY = "-in:spam -in:trash -category:promotions -category:social -category:forums"
 
     val request: AuthorizationRequest =
         AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).build()
 
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_SYNC_VERSION = "sync_version"
-    private const val SYNC_VERSION = 6
+    private const val SYNC_VERSION = 7
     private const val KEY_LAST_SCANNED = "last_scanned"
     private const val KEY_LAST_DETECTED = "last_detected"
     private const val KEY_TOTAL_SCANNED = "total_scanned"
@@ -120,26 +121,71 @@ object GmailSync {
     }
 
     private val syncLock = Mutex()
+    private val recentLock = Mutex()
 
     /** Outcome of one bounded run. [more] = the backlog isn't finished; run again. */
     data class RunResult(val stored: Int, val more: Boolean)
 
     /**
-     * Syncs in pages of 100 and saves the position after every page, so a run
-     * that Android stops (it may stop background work at any time, and always
-     * after 10 minutes) continues where it left off instead of starting over.
+     * Syncs in pages and saves the position after every page, so a run that
+     * Android stops continues where it left off. Keeps going until the backlog
+     * is done or [budgetMillis] runs out.
      */
-    suspend fun sync(context: Context): RunResult = syncLock.withLock {
-        withContext(Dispatchers.IO) { syncLocked(context) }
+    suspend fun sync(context: Context, budgetMillis: Long = 8 * 60_000L): RunResult = syncLock.withLock {
+        withContext(Dispatchers.IO) { syncLocked(context, budgetMillis) }
     }
 
-    private suspend fun syncLocked(context: Context): RunResult {
+    /**
+     * Fast path for newly arrived mail: one small page of the latest messages,
+     * independent of any backlog in progress. Used for near-instant detection.
+     */
+    suspend fun syncRecent(context: Context): Int = recentLock.withLock {
+        withContext(Dispatchers.IO) {
+            if (!isConnected(context)) return@withContext 0
+            val token = silentToken(context) ?: return@withContext 0
+            val p = prefs(context)
+            val now = System.currentTimeMillis() / 1000
+            val since = p.getLong(KEY_LAST_RECENT, now - 2 * 86_400) - 3_600
+            val page = listPage(token, "$QUERY after:$since", null, RECENT_PAGE_SIZE)
+            val database = FinVaultDatabase.getInstance(context)
+            val (_, stored) = process(token, page.ids, database)
+            if (stored > 0) FinVaultRepository(database).autoPostPendingSms()
+            p.edit().putLong(KEY_LAST_RECENT, now).putLong(KEY_LAST_RUN, System.currentTimeMillis())
+                .putBoolean(KEY_NEEDS_RECONNECT, false).remove(KEY_LAST_ERROR).apply()
+            stored
+        }
+    }
+
+    private suspend fun process(token: String, ids: List<String>, database: FinVaultDatabase): Pair<Int, Int> {
+        val mails = coroutineScope {
+            ids.chunked(PARALLEL_FETCHES).flatMap { chunk ->
+                chunk.map { id -> async { runCatching { getMessage(token, id) }.getOrNull() } }.awaitAll()
+            }.filterNotNull()
+        }
+        var detected = 0
+        var stored = 0
+        val repository = FinVaultRepository(database)
+        mails.forEach { message ->
+            val observation = SmsIngestion.buildObservation(
+                sender = message.sender, body = message.text, receivedAt = message.receivedAt
+            ) ?: run {
+                repository.captureStatement(message.sender, message.text, message.receivedAt)
+                return@forEach
+            }
+            detected++
+            if (SmsIngestion.insertIfNew(database, observation, message.text)) stored++
+        }
+        return detected to stored
+    }
+
+    private suspend fun syncLocked(context: Context, budgetMillis: Long): RunResult {
         if (!isConnected(context)) return RunResult(0, false)
         val token = silentToken(context) ?: return RunResult(0, false)
         val database = FinVaultDatabase.getInstance(context)
         val p = prefs(context)
+        val deadline = System.currentTimeMillis() + budgetMillis
 
-        // Parser fixes: re-check the full history once so emails missed before are picked up.
+        // Parser / query changes: re-check the full history once.
         if (p.getInt(KEY_SYNC_VERSION, 1) < SYNC_VERSION) {
             p.edit().remove(KEY_LAST_SYNC).remove(KEY_BACKLOG_QUERY).remove(KEY_PAGE_TOKEN)
                 .putInt(KEY_SYNC_VERSION, SYNC_VERSION).apply()
@@ -162,35 +208,22 @@ object GmailSync {
         var pageToken = p.getString(KEY_PAGE_TOKEN, null)
         var stored = 0
 
-        repeat(PAGES_PER_RUN) {
+        while (System.currentTimeMillis() < deadline) {
             val page = try {
-                listPage(token, query, pageToken)
+                listPage(token, query, pageToken, PAGE_SIZE)
             } catch (e: IllegalStateException) {
                 // Expired page token: restart this backlog from the top (duplicates are skipped).
                 if (pageToken != null && e.message?.contains("400") == true) {
                     p.edit().remove(KEY_PAGE_TOKEN).apply()
-                    return RunResult(stored, true)
+                    pageToken = null
+                    continue
                 }
                 throw e
             }
 
-            val mails = coroutineScope {
-                page.ids.chunked(PARALLEL_FETCHES).flatMap { chunk ->
-                    chunk.map { id -> async { runCatching { getMessage(token, id) }.getOrNull() } }.awaitAll()
-                }.filterNotNull()
-            }
-            var detected = 0
-            mails.forEach { message ->
-                val observation = SmsIngestion.buildObservation(
-                    sender = message.sender, body = message.text, receivedAt = message.receivedAt
-                ) ?: run {
-                    FinVaultRepository(database).captureStatement(message.sender, message.text, message.receivedAt)
-                    return@forEach
-                }
-                detected++
-                if (SmsIngestion.insertIfNew(database, observation, message.text)) stored++
-            }
-            FinVaultRepository(database).autoPostPendingSms()
+            val (detected, newlyStored) = process(token, page.ids, database)
+            stored += newlyStored
+            if (newlyStored > 0) FinVaultRepository(database).autoPostPendingSms()
 
             pageToken = page.nextPageToken
             p.edit()
@@ -219,8 +252,8 @@ object GmailSync {
 
     private data class Page(val ids: List<String>, val nextPageToken: String?)
 
-    private fun listPage(token: String, query: String, pageToken: String?): Page {
-        val url = "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=$PAGE_SIZE&q=" +
+    private fun listPage(token: String, query: String, pageToken: String?, size: Int): Page {
+        val url = "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=$size&q=" +
                 URLEncoder.encode(query, "UTF-8") + (pageToken?.let { "&pageToken=$it" } ?: "")
         val json = JSONObject(get(token, url))
         val messages = json.optJSONArray("messages")

@@ -17,10 +17,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Badge
@@ -105,17 +107,22 @@ class MainActivity : ComponentActivity() {
         ) {
             SmsImportScheduler.startOrResume(this)
         }
+        com.finvault.app.email.GmailSyncWorker.syncRecent(this)
     }
 }
 
+/**
+ * Flow: Home (where you stand) → Insights (monthly overview + transactions)
+ * → Inbox (new alerts from SMS and email to check) → Wealth (accounts & investments).
+ */
 private enum class Tab(val label: String, val title: String, val icon: ImageVector) {
     HOME("Home", "FinVault", Icons.Rounded.Home),
-    ACTIVITY("Activity", "Activity", Icons.AutoMirrored.Rounded.ReceiptLong),
-    INSIGHTS("Insights", "Monthly overview", Icons.Rounded.Insights),
-    SMS("SMS", "SMS transactions", Icons.Rounded.Sms),
-    EMAIL("Email", "Email transactions", Icons.Rounded.Email),
+    INSIGHTS("Insights", "Insights", Icons.Rounded.Insights),
+    INBOX("Inbox", "Inbox", Icons.Rounded.Inbox),
     PORTFOLIO("Wealth", "Investments", Icons.Rounded.AccountBalance)
 }
+
+private enum class InsightsView(val label: String) { MONTHLY("Overview"), TRANSACTIONS("Transactions") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -147,6 +154,12 @@ private fun FinVaultApp(
     val monthTransactions by monthlyViewModel.monthTransactions.collectAsStateWithLifecycle()
 
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    var insightsView by rememberSaveable { mutableStateOf(InsightsView.MONTHLY) }
+    fun openInsights(view: InsightsView = InsightsView.MONTHLY) {
+        if (view == InsightsView.MONTHLY) monthlyViewModel.selectMonth(YearMonth.now())
+        insightsView = view
+        tab = Tab.INSIGHTS
+    }
     var hideAmounts by rememberSaveable { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
     var reviewingSms by remember { mutableStateOf<SmsObservationEntity?>(null) }
@@ -199,7 +212,18 @@ private fun FinVaultApp(
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(
+                        if (tab == Tab.INSIGHTS) {
+                            SingleChoiceSegmentedButtonRow {
+                                InsightsView.entries.forEachIndexed { index, view ->
+                                    SegmentedButton(
+                                        selected = insightsView == view,
+                                        onClick = { insightsView = view },
+                                        shape = SegmentedButtonDefaults.itemShape(index, InsightsView.entries.size),
+                                        icon = {}
+                                    ) { Text(view.label) }
+                                }
+                            }
+                        } else Text(
                             tab.title,
                             style = if (tab == Tab.HOME) MaterialTheme.typography.headlineMedium
                             else MaterialTheme.typography.headlineSmall
@@ -221,7 +245,7 @@ private fun FinVaultApp(
             },
             floatingActionButton = {
                 AnimatedVisibility(
-                    visible = tab == Tab.HOME || tab == Tab.ACTIVITY,
+                    visible = tab == Tab.HOME || (tab == Tab.INSIGHTS && insightsView == InsightsView.TRANSACTIONS),
                     enter = scaleIn(),
                     exit = scaleOut()
                 ) {
@@ -239,9 +263,9 @@ private fun FinVaultApp(
                     Tab.entries.forEach { item ->
                         NavigationBarItem(
                             selected = tab == item,
-                            onClick = { tab = item },
+                            onClick = { if (item == Tab.INSIGHTS) openInsights() else tab = item },
                             icon = {
-                                if (item == Tab.SMS && smsBadgeCount > 0) {
+                                if (item == Tab.INBOX && smsBadgeCount > 0) {
                                     BadgedBox(badge = {
                                         Badge { Text(if (smsBadgeCount > 99) "99+" else smsBadgeCount.toString()) }
                                     }) {
@@ -261,9 +285,9 @@ private fun FinVaultApp(
                 }
             }
         ) { padding ->
-            Crossfade(targetState = tab, label = "tab") { current ->
+            Crossfade(targetState = if (tab == Tab.INSIGHTS) "INSIGHTS_${insightsView.name}" else tab.name, label = "tab") { current ->
                 when (current) {
-                    Tab.HOME -> HomeScreen(
+                    Tab.HOME.name -> HomeScreen(
                         holdingsValueMinor = holdings.sumOf { it.valueMinor },
                         balances = balances,
                         recent = transactions,
@@ -271,23 +295,20 @@ private fun FinVaultApp(
                         pendingSmsCount = smsBadgeCount,
                         contentPadding = padding,
                         onAddTransaction = { showAddSheet = true },
-                        onOpenInsights = {
-                            monthlyViewModel.selectMonth(YearMonth.now())
-                            tab = Tab.INSIGHTS
-                        },
-                        onOpenActivity = { tab = Tab.ACTIVITY },
-                        onOpenSms = { tab = Tab.SMS },
+                        onOpenInsights = { openInsights() },
+                        onOpenActivity = { openInsights(InsightsView.TRANSACTIONS) },
+                        onOpenSms = { tab = Tab.INBOX },
                         onTransactionClick = { selectedTransaction = it },
                         onAccountClick = { balanceAccount = it }
                     )
 
-                    Tab.ACTIVITY -> ActivityScreen(
+                    "INSIGHTS_TRANSACTIONS" -> ActivityScreen(
                         transactions = transactions,
                         contentPadding = padding,
                         onTransactionClick = { selectedTransaction = it }
                     )
 
-                    Tab.INSIGHTS -> InsightsScreen(
+                    "INSIGHTS_MONTHLY" -> InsightsScreen(
                         month = month,
                         summary = summary,
                         categories = categories,
@@ -298,30 +319,11 @@ private fun FinVaultApp(
                         onPreviousMonth = monthlyViewModel::previousMonth,
                         onNextMonth = monthlyViewModel::nextMonth,
                         onSelectMonth = monthlyViewModel::selectMonth,
-                        onOpenSms = { tab = Tab.SMS },
+                        onOpenSms = { tab = Tab.INBOX },
                         onTransactionClick = { selectedTransaction = it }
                     )
 
-                    Tab.EMAIL -> com.finvault.app.ui.EmailScreen(
-                        status = emailStatus,
-                        emails = emails,
-                        contentPadding = padding,
-                        onAuthorized = {
-                            emailViewModel.onAuthorized()
-                            notify("Gmail connected · syncing transaction emails")
-                        },
-                        onSyncNow = {
-                            emailViewModel.syncNow()
-                            notify("Syncing Gmail…")
-                        },
-                        onDisconnect = emailViewModel::disconnect,
-                        onOpen = { item ->
-                            if (item.status == "AUTO_POSTED") editingAutoSms = item else if (item.status == "NEEDS_REVIEW") reviewingSms = item
-                        },
-                        notify = { notify(it) }
-                    )
-
-                    Tab.PORTFOLIO -> com.finvault.app.ui.PortfolioScreen(
+                    Tab.PORTFOLIO.name -> com.finvault.app.ui.PortfolioScreen(
                         holdings = holdings,
                         busy = portfolioBusy,
                         contentPadding = padding,
@@ -371,7 +373,7 @@ private fun FinVaultApp(
                         }
                     )
 
-                    Tab.SMS -> SmsScreen(
+                    else -> SmsScreen(
                         pending = pendingSms,
                         pendingCount = pendingSmsCount,
                         autoPosted = autoPostedSms,
@@ -398,7 +400,19 @@ private fun FinVaultApp(
                                     notify("Removed from ledger", "Undo") { viewModel.restoreRemovedSms(item.id) }
                                 }.onFailure { notify(it.message ?: "Could not remove transaction") }
                             }
-                        }
+                        },
+                        emailStatus = emailStatus,
+                        emailTransactions = emails.size,
+                        onEmailAuthorized = {
+                            emailViewModel.onAuthorized()
+                            notify("Gmail connected · scanning transaction emails")
+                        },
+                        onSyncEmail = {
+                            emailViewModel.syncNow()
+                            notify("Syncing Gmail…")
+                        },
+                        onDisconnectEmail = emailViewModel::disconnect,
+                        notify = { notify(it) }
                     )
                 }
             }
@@ -427,7 +441,7 @@ private fun FinVaultApp(
             val details = remember(item.id) { smsDetails(item) }
             val draft = remember(item.id) { smsDraft(item, details) }
             TransactionSheet(
-                title = "Review SMS",
+                title = if (item.sender.startsWith("EMAIL:")) "Review email" else "Review SMS",
                 draft = draft,
                 accounts = accounts,
                 submitLabel = "Add to ledger",
@@ -456,7 +470,7 @@ private fun FinVaultApp(
             val details = remember(item.id) { smsDetails(item) }
             val draft = remember(item.id) { smsDraft(item, details) }
             TransactionSheet(
-                title = "Edit SMS transaction",
+                title = "Edit transaction",
                 draft = draft,
                 accounts = accounts,
                 submitLabel = "Save",

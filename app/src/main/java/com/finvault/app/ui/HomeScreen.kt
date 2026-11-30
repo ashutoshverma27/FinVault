@@ -272,11 +272,11 @@ private fun SmsReviewBanner(count: Int, onClick: () -> Unit) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (count == 1) "1 SMS transaction to check" else "$count SMS transactions to check",
+                    if (count == 1) "1 transaction to check" else "$count transactions to check",
                     style = MaterialTheme.typography.titleSmall
                 )
                 Text(
-                    "Added automatically — tap to confirm or fix.",
+                    "From your SMS and email alerts — tap to confirm or fix.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

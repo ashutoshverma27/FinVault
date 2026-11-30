@@ -46,6 +46,7 @@ class IncomingSmsReceiver : BroadcastReceiver() {
                     body = body,
                     receivedAt = receivedAt
                 )
+                com.finvault.app.email.GmailSyncWorker.syncRecent(appContext)
 
             } catch (exception: Exception) {
                 android.util.Log.e(

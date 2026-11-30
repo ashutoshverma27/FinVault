@@ -96,6 +96,7 @@ fun dateTimeLabel(timestamp: Long): String =
 
 /** "VM-HDFCBK-S" -> "HDFCBK". Leaves phone numbers and short codes alone. */
 fun prettySender(sender: String): String {
+    if (sender.startsWith("EMAIL:")) return com.finvault.app.sms.SmsTransactionMapper.bankName(sender) + " · Email"
     val parts = sender.trim().split('-')
     val core = when {
         parts.size >= 2 && parts[0].length == 2 && parts[1].any { it.isLetter() } -> parts[1]
