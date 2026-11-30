@@ -709,15 +709,26 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     suspend fun accountHealth(): Map<String, AccountHealth> = withContext(Dispatchers.IO) {
         val recon = database.reconciliationDao()
         val result = HashMap<String, AccountHealth>()
-        database.accountDao().getOwnSmsAccounts().forEach { account ->
+        val ownAccounts = database.accountDao().getOwnSmsAccounts()
+        val cardCount = ownAccounts.count { it.accountType == "LIABILITY" && it.id.startsWith("card_") }
+        // Bank-side bill payments often don't name the card and land on the generic card account.
+        // Count them for this card when it's the only card, or when the amount matches its bill.
+        suspend fun unnamedPayments(after: Long, bill: Long?): List<FinancialTransactionEntity> =
+            recon.paymentsInto(CREDIT_CARD, after).filter { p ->
+                cardCount <= 1 || (bill != null && kotlin.math.abs(p.amountMinor - bill) <= maxOf(100L, bill / 100))
+            }
+        ownAccounts.forEach { account ->
             val ledgerNow = database.accountDao().getBalance(account.id)
             if (account.accountType == "LIABILITY") {
                 val statement = recon.latestStatement(account.id)
                 if (statement == null) {
                     // No statement seen: only spends since the last bill payment are owed
                     // (older history was settled). No payment on record → last 30 days.
-                    val since = recon.lastPaymentAt(account.id)
-                        ?: (System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000)
+                    val monthAgo = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+                    val since = listOfNotNull(
+                        recon.lastPaymentAt(account.id),
+                        unnamedPayments(monthAgo - 30L * 24 * 60 * 60 * 1000, null).takeIf { cardCount <= 1 }?.maxOfOrNull { it.occurredAt }
+                    ).maxOrNull() ?: monthAgo
                     val charged = recon.chargedSince(account.id, since)
                     result[account.id] = AccountHealth(
                         accountId = account.id,
@@ -729,7 +740,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 }
                 // Card balance (amount owed) is credit − debit; netDebitSince is debit − credit.
                 val expectedNow = statement.totalDueMinor - recon.netDebitSince(account.id, statement.statementAtMillis)
-                val paid = recon.paidInto(account.id, statement.statementAtMillis)
+                val paid = recon.paidInto(account.id, statement.statementAtMillis) +
+                        unnamedPayments(statement.statementAtMillis, statement.totalDueMinor).sumOf { it.amountMinor }
                 val charged = recon.chargedSince(account.id, statement.statementAtMillis)
                 result[account.id] = AccountHealth(
                     accountId = account.id,

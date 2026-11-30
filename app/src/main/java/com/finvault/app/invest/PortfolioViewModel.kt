@@ -39,6 +39,11 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     fun addCrypto(coinId: String, quantity: Double, label: String, onResult: (Result<Unit>) -> Unit) =
         run { onResult(runCatching { repository.addCrypto(coinId, quantity, label) }) }
 
+    fun addUsStock(ticker: String, shares: Double, onResult: (Result<Unit>) -> Unit) =
+        run { onResult(runCatching { repository.addUsStock(ticker, shares) }) }
+
+    fun refreshUsQuietly() { viewModelScope.launch { runCatching { repository.refreshUsStocks() } } }
+
     fun refreshCryptoQuietly() { viewModelScope.launch { runCatching { repository.refreshCrypto() } } }
 
     fun deleteHolding(id: String) { viewModelScope.launch { repository.deleteHolding(id) } }

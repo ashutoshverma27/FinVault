@@ -73,7 +73,7 @@ object SmsParser {
 
     // Payment requests, reminders and scheduled debits are not completed transactions.
     private val requestOrFuturePattern = Regex(
-        """(?i)(has requested|requested money|collect request|request(?:ed)? (?:of|for) (?:rs|inr|₹)|will be (?:debited|charged|deducted|auto[\s-]?debited)|is due (?:on|by)|due date|payment due|amount due|bill (?:is )?generated|statement (?:is )?generated|please pay|pay now|to be debited|scheduled for)"""
+        """(?i)(has requested|requested money|collect request|request(?:ed)? (?:of|for) (?:rs|inr|₹)|will be (?:debited|charged|deducted|auto[\s-]?debited)|is due|due (?:on|by|today|tomorrow|in \d+)|due date|payment due|amount due|bill (?:is )?generated|statement (?:is )?generated|please pay|pay now|to be debited|scheduled for|reminder|overdue|last date|recharge (?:now|today|immediately)|(?:plan|pack|validity|subscription) (?:will )?(?:expire|expires|expiring|expired|ends|ending)|expir(?:es|ing) (?:on|today|tomorrow|in)|pending (?:bill|payment|amount)|upcoming (?:bill|payment|debit))"""
     )
 
     private val failedPattern = Regex(
@@ -111,7 +111,7 @@ object SmsParser {
     )
 
     private val merchantReceiptPattern = Regex(
-        """(?i)(we have received|we've received|we received|received your payment|received (?:a |the )?payment (?:of|for)|payment (?:of .{0,30})?(?:has been |is |was )?(?:received|successful|successfully)|thank you for (?:your |the |making )?payment|thanks for (?:your |the )?payment|recharge (?:of .{0,30})?(?:is |was |has been )?(?:successful|done)|successfully recharged|has been recharged|bill payment .{0,40}(?:successful|received)|order (?:is )?(?:placed|confirmed)|booking (?:is )?confirmed)"""
+        """(?i)(we have received|we've received|we received|received your payment|received (?:a |the )?payment (?:of|for)|payment (?:of .{0,30})?(?:has been |is |was )?(?:received|successful|successfully)|thank you for (?:your |the |making )?payment|thanks for (?:your |the )?payment|recharge (?:of .{0,40})?(?:is |was |has been )?(?:successful|successfully|done|completed)|successfully recharged|has been recharged|recharge done|(?:plan|pack) .{0,30}activated|bill (?:payment )?.{0,40}(?:successful|received|paid|done)|order (?:is )?(?:placed|confirmed)|booking (?:is )?confirmed)"""
     )
 
     /** Wording that does mean money arrived in the user's own account. */
@@ -165,7 +165,7 @@ object SmsParser {
     )
 
     private val investmentPattern = Regex(
-        """(?i)\b(mutual fund|mf\b|sip\b|zerodha|groww|upstox|kuvera|coin by|indmoney|paytm money|nps\b|ppf\b|etmoney|angel ?one|smallcase|bse star|nse clearing|iccl|cams|kfin)"""
+        """(?i)\b(mutual fund|mf\b|sip\b|zerodha|groww|upstox|kuvera|coin by|indmoney|paytm money|nps\b|ppf\b|etmoney|angel ?one|smallcase|bse star|nse clearing|iccl|cams|kfin|safe ?gold|digital gold|augmont|mmtc|sovereign gold|gold (?:savings|purchase|bought|sip)|myjar|jar app|\bjar\b|vested ?finance|\bdhan\b|fyers|5 ?paisa|motilal|icici ?direct|hdfc ?sec|kotak ?sec|sharekhan|wint ?wealth|goldenpi|gullak|stable ?money|recurring deposit|fixed deposit|\bfd (?:booked|opened|created)|\brd (?:installment|instalment)|apy\b|atal pension|lic (?:premium|policy)|\bwazirx|coindcx|coinswitch|mudrex|zebpay|binance)"""
     )
 
     private val selfTransferPattern = Regex(

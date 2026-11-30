@@ -289,7 +289,12 @@ private fun FinVaultApp(
                 when (current) {
                     Tab.HOME.name -> HomeScreen(
                         holdingsValueMinor = holdings.sumOf { it.valueMinor },
-                        balances = balances,
+                        balances = balances.map { b ->
+                            // Cards: what's really owed now (unpaid bill + new spends), not lifetime history.
+                            accountHealth[b.accountId]?.dueNowMinor
+                                ?.takeIf { b.accountType == "LIABILITY" }
+                                ?.let { b.copy(balanceMinor = it) } ?: b
+                        },
                         recent = transactions,
                         monthSummary = currentMonthSummary,
                         pendingSmsCount = smsBadgeCount,
@@ -358,6 +363,12 @@ private fun FinVaultApp(
                         onDeleteHolding = { portfolioViewModel.deleteHolding(it.id) },
                         onLiveMetalRefresh = portfolioViewModel::refreshMetalsQuietly,
                         onLiveCryptoRefresh = portfolioViewModel::refreshCryptoQuietly,
+                        onLiveUsRefresh = portfolioViewModel::refreshUsQuietly,
+                        onAddUsStock = { ticker, shares ->
+                            portfolioViewModel.addUsStock(ticker, shares) { result ->
+                                result.onSuccess { notify("Added $ticker") }.onFailure { notify(it.message ?: "Could not add") }
+                            }
+                        },
                         onAddCrypto = { coin, quantity, label ->
                             portfolioViewModel.addCrypto(coin, quantity, label) { result ->
                                 result.onSuccess { notify("Added") }.onFailure { notify(it.message ?: "Could not add") }

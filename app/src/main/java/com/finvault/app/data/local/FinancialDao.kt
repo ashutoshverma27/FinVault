@@ -135,6 +135,10 @@ interface ReconciliationDao {
     )
     suspend fun chargedSince(accountId: String, afterMillis: Long): Long
 
+    /** Bill payments into an account after [afterMillis]. */
+    @Query("SELECT * FROM financial_transactions WHERE toAccountId = :accountId AND type = 'TRANSFER' AND occurredAt > :afterMillis")
+    suspend fun paymentsInto(accountId: String, afterMillis: Long): List<FinancialTransactionEntity>
+
     /** When the card bill was last paid (a transfer into the card), or null. */
     @Query("SELECT MAX(occurredAt) FROM financial_transactions WHERE toAccountId = :accountId AND type = 'TRANSFER'")
     suspend fun lastPaymentAt(accountId: String): Long?

@@ -48,14 +48,14 @@ object GmailSync {
      * and Trash. No keyword filter: the parser decides what is a transaction, so
      * alerts worded differently (e.g. "NEFT credit", "salary deposited") aren't missed.
      */
-    private const val QUERY = "-in:spam -in:trash -category:promotions -category:social -category:forums"
+    private const val QUERY = "in:anywhere -in:spam"
 
     val request: AuthorizationRequest =
         AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).build()
 
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_SYNC_VERSION = "sync_version"
-    private const val SYNC_VERSION = 7
+    private const val SYNC_VERSION = 8
     private const val KEY_LAST_SCANNED = "last_scanned"
     private const val KEY_LAST_DETECTED = "last_detected"
     private const val KEY_TOTAL_SCANNED = "total_scanned"

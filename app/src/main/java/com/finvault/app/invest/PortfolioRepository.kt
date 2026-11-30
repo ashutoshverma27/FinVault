@@ -114,6 +114,39 @@ class PortfolioRepository(private val context: Context) {
         )))
     }
 
+    /** Adds a US stock / ETF by ticker (e.g. AAPL, VOO) and number of shares. */
+    suspend fun addUsStock(ticker: String, shares: Double) = withContext(Dispatchers.IO) {
+        val symbol = ticker.trim().uppercase(java.util.Locale.ROOT)
+        require(symbol.matches(Regex("[A-Z][A-Z0-9.\\-]{0,9}"))) { "Enter a ticker like AAPL or VOO." }
+        require(shares > 0) { "Enter the number of shares." }
+        val quote = UsStockPrices.fetch(listOf(symbol))[symbol] ?: error("Couldn't find $symbol. Check the ticker.")
+        dao.upsertAll(listOf(HoldingEntity(
+            id = "US_${symbol}_${java.util.UUID.randomUUID()}",
+            isin = symbol,
+            name = usStockName(symbol, quote.name, shares),
+            assetType = "US_STOCK",
+            units = shares,
+            price = quote.inr,
+            priceDate = "$${"%,.2f".format(java.util.Locale.US, quote.usd)} · ${quote.date}",
+            source = "Manual"
+        )))
+    }
+
+    private fun usStockName(symbol: String, name: String?, shares: Double) =
+        "$symbol" + (name?.let { " · $it" } ?: "") + " · " +
+                "%,.4f".format(java.util.Locale.US, shares).trimEnd('0').trimEnd('.') + " sh"
+
+    suspend fun refreshUsStocks(): Int = withContext(Dispatchers.IO) {
+        val us = dao.getAll().filter { it.assetType == "US_STOCK" }
+        if (us.isEmpty()) return@withContext 0
+        val prices = UsStockPrices.fetch(us.map { it.isin })
+        us.count { h ->
+            prices[h.isin]?.let { q ->
+                dao.updatePrice(h.id, q.inr, "$${"%,.2f".format(java.util.Locale.US, q.usd)} · ${q.date}", h.name); true
+            } ?: false
+        }
+    }
+
     /** Live crypto refresh (one request). Keeps the last price if it fails. */
     suspend fun refreshCrypto(): Int = withContext(Dispatchers.IO) {
         val coins = dao.getAll().filter { it.assetType == "CRYPTO" }
@@ -154,6 +187,9 @@ class PortfolioRepository(private val context: Context) {
         var priced = 0
         if (holdings.any { it.assetType == "GOLD" || it.assetType == "SILVER" }) {
             runCatching { priced += refreshMetals() }.onFailure { errors += "Gold / silver: ${it.message}" }
+        }
+        if (holdings.any { it.assetType == "US_STOCK" }) {
+            runCatching { priced += refreshUsStocks() }.onFailure { errors += "US stocks: ${it.message}" }
         }
         if (holdings.any { it.assetType == "CRYPTO" }) {
             runCatching { priced += refreshCrypto() }.onFailure { errors += "Crypto: ${it.message}" }
