@@ -177,10 +177,17 @@ interface MerchantRuleDao {
 
     @Query("SELECT * FROM merchant_rules WHERE kind = :kind")
     suspend fun getAll(kind: String): List<MerchantRuleEntity>
+
+    @Query("DELETE FROM merchant_rules WHERE merchantKey = :key")
+    suspend fun delete(key: String)
 }
 
 @Dao
 interface TransactionDao {
+
+    /** Charges paid from an account (e.g. card spends) after [afterMillis]. */
+    @Query("SELECT * FROM financial_transactions WHERE fromAccountId = :accountId AND type != 'ADJUSTMENT' AND occurredAt > :afterMillis")
+    suspend fun getTransactionsFrom(accountId: String, afterMillis: Long): List<FinancialTransactionEntity>
 
     @Insert
     suspend fun insertTransaction(transaction: FinancialTransactionEntity)

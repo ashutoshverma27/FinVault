@@ -514,8 +514,12 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                             val status = candidate.sourceObservationId
                                 ?.let { database.smsObservationDao().getById(it)?.status }
                             val close = kotlin.math.abs(candidate.occurredAt - command.occurredAt) <= SELF_TRANSFER_WINDOW
-                            if (status == "AUTO_POSTED" && close &&
-                                own.startsWith("bank_") && candidateOwn!!.startsWith("bank_")
+                            // One side may come from a payment app (GPay / PhonePe email) that doesn't
+                            // name the bank account; pair it as long as the other side is a specific bank.
+                            val specific = listOf(own, candidateOwn!!).count { it.startsWith("bank_") }
+                            if (status == "AUTO_POSTED" && close && specific >= 1 &&
+                                (own.startsWith("bank_") || own == BANK) &&
+                                (candidateOwn.startsWith("bank_") || candidateOwn == BANK)
                             ) Partner(candidate, referenceMatched = false) else null
                         }
                     }
@@ -717,6 +721,17 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             recon.paymentsInto(CREDIT_CARD, after).filter { p ->
                 cardCount <= 1 || (bill != null && kotlin.math.abs(p.amountMinor - bill) <= maxOf(100L, bill / 100))
             }
+        val rules = database.merchantRuleDao()
+        val notDue = rules.getAll(MerchantRuleEntity.NOT_DUE)
+        val notDueMerchants = rules.getAll(MerchantRuleEntity.NOT_DUE_MERCHANT)
+        suspend fun excludedCharges(cardId: String, since: Long): List<FinancialTransactionEntity> {
+            val merchants = notDueMerchants.filter { it.targetId == cardId }
+                .map { it.merchantKey.removePrefix("duemerchant:$cardId:") }.toSet()
+            val byId = notDue.filter { it.targetId == cardId }.map { it.merchantKey.removePrefix("due:") }.toSet()
+            return database.transactionDao().getTransactionsFrom(cardId, since).filter { t ->
+                t.id in byId || (merchants.isNotEmpty() && MerchantKey.fromTitle(t.title) in merchants)
+            }
+        }
         ownAccounts.forEach { account ->
             val ledgerNow = database.accountDao().getBalance(account.id)
             if (account.accountType == "LIABILITY") {
@@ -729,20 +744,24 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                         recon.lastPaymentAt(account.id),
                         unnamedPayments(monthAgo - 30L * 24 * 60 * 60 * 1000, null).takeIf { cardCount <= 1 }?.maxOfOrNull { it.occurredAt }
                     ).maxOrNull() ?: monthAgo
-                    val charged = recon.chargedSince(account.id, since)
+                    val excluded = excludedCharges(account.id, since)
+                    val charged = recon.chargedSince(account.id, since) - excluded.sumOf { it.amountMinor }
                     result[account.id] = AccountHealth(
                         accountId = account.id,
                         dueNowMinor = (charged - recon.paidInto(account.id, since)).coerceAtLeast(0),
                         newChargesMinor = charged,
-                        newSinceMillis = since
+                        newSinceMillis = since,
+                        excludedIds = excluded.map { it.id }.toSet(),
+                        countedPaymentIds = recon.paymentsInto(account.id, since).map { it.id }.toSet()
                     )
                     return@forEach
                 }
                 // Card balance (amount owed) is credit − debit; netDebitSince is debit − credit.
                 val expectedNow = statement.totalDueMinor - recon.netDebitSince(account.id, statement.statementAtMillis)
-                val paid = recon.paidInto(account.id, statement.statementAtMillis) +
-                        unnamedPayments(statement.statementAtMillis, statement.totalDueMinor).sumOf { it.amountMinor }
-                val charged = recon.chargedSince(account.id, statement.statementAtMillis)
+                val unnamed = unnamedPayments(statement.statementAtMillis, statement.totalDueMinor)
+                val paid = recon.paidInto(account.id, statement.statementAtMillis) + unnamed.sumOf { it.amountMinor }
+                val excluded = excludedCharges(account.id, statement.statementAtMillis)
+                val charged = recon.chargedSince(account.id, statement.statementAtMillis) - excluded.sumOf { it.amountMinor }
                 result[account.id] = AccountHealth(
                     accountId = account.id,
                     reportedMinor = statement.totalDueMinor,
@@ -752,7 +771,9 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     paidSinceStatementMinor = paid,
                     dueNowMinor = (statement.totalDueMinor - paid + charged).coerceAtLeast(0),
                     newChargesMinor = charged,
-                    newSinceMillis = statement.statementAtMillis
+                    newSinceMillis = statement.statementAtMillis,
+                    excludedIds = excluded.map { it.id }.toSet(),
+                    countedPaymentIds = (recon.paymentsInto(account.id, statement.statementAtMillis) + unnamed).map { it.id }.toSet()
                 )
             } else {
                 val suffix = account.id.substringAfterLast('_')
@@ -771,6 +792,36 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             }
         }
         result
+    }
+
+    /** Card due: count / stop counting one charge. With [allFromMerchant], applies to future charges too. */
+    suspend fun setChargeDue(cardId: String, transactionId: String, due: Boolean, allFromMerchant: Boolean) =
+        withContext(Dispatchers.IO) {
+            val rules = database.merchantRuleDao()
+            val merchant = database.transactionDao().getTransaction(transactionId)?.title?.let(MerchantKey::fromTitle)
+            if (due) {
+                rules.delete("due:$transactionId")
+                merchant?.let { rules.delete("duemerchant:$cardId:$it") }
+            } else {
+                rules.upsert(MerchantRuleEntity("due:$transactionId", MerchantRuleEntity.NOT_DUE, cardId))
+                if (allFromMerchant && merchant != null) {
+                    rules.upsert(MerchantRuleEntity("duemerchant:$cardId:$merchant", MerchantRuleEntity.NOT_DUE_MERCHANT, cardId))
+                }
+            }
+        }
+
+    /**
+     * "Set actual due": the user's figure becomes the card's bill as of now, so only
+     * spends after this moment are added on top (older history no longer counts).
+     */
+    suspend fun setCardDue(cardId: String, dueMinor: Long) = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        database.reconciliationDao().upsertStatement(
+            CardStatementEntity(
+                id = "${cardId}_manual_$now", cardAccountId = cardId, totalDueMinor = dueMinor,
+                minDueMinor = null, dueDateMillis = null, statementAtMillis = now, source = "Manual"
+            )
+        )
     }
 
     /** "Match bank": correct the app balance by the unexplained difference (an adjustment, not income/spending). */

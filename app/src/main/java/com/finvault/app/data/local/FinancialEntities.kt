@@ -112,6 +112,10 @@ data class MerchantRuleEntity(
         const val OWNER = "OWNER"
         /** [merchantKey] = "acct:<account id>" that was merged into account [targetId]. */
         const val ACCOUNT_ALIAS = "ACCOUNT_ALIAS"
+        /** [merchantKey] = "due:<transaction id>": user said this card charge is not owed; [targetId] = card. */
+        const val NOT_DUE = "NOT_DUE"
+        /** [merchantKey] = "duemerchant:<card>:<merchant key>": never count this merchant in that card's due. */
+        const val NOT_DUE_MERCHANT = "NOT_DUE_MERCHANT"
     }
 }
 
@@ -213,7 +217,11 @@ data class AccountHealth(
     /** Cards only: spends since the statement / last payment. */
     val newChargesMinor: Long = 0,
     /** Cards only: start of the "new spends" window. */
-    val newSinceMillis: Long? = null
+    val newSinceMillis: Long? = null,
+    /** Cards only: charges the user marked as not owed. */
+    val excludedIds: Set<String> = emptySet(),
+    /** Cards only: bill payments counted against the due (incl. ones that didn't name the card). */
+    val countedPaymentIds: Set<String> = emptySet()
 )
 
 /** A transaction joined with the display names of its accounts. */

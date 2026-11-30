@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -119,6 +120,7 @@ private enum class Tab(val label: String, val title: String, val icon: ImageVect
     HOME("Home", "FinVault", Icons.Rounded.Home),
     INSIGHTS("Insights", "Insights", Icons.Rounded.Insights),
     INBOX("Inbox", "Inbox", Icons.Rounded.Inbox),
+    CARDS("Cards", "Credit cards", Icons.Rounded.CreditCard),
     PORTFOLIO("Wealth", "Investments", Icons.Rounded.AccountBalance)
 }
 
@@ -325,6 +327,24 @@ private fun FinVaultApp(
                         onNextMonth = monthlyViewModel::nextMonth,
                         onSelectMonth = monthlyViewModel::selectMonth,
                         onOpenSms = { tab = Tab.INBOX },
+                        onTransactionClick = { selectedTransaction = it }
+                    )
+
+                    Tab.CARDS.name -> com.finvault.app.ui.CardsScreen(
+                        balances = balances,
+                        health = accountHealth,
+                        transactions = transactions,
+                        contentPadding = padding,
+                        onSetChargeDue = { cardId, txId, due, all ->
+                            viewModel.setChargeDue(cardId, txId, due, all)
+                            notify(if (due) "Counted in due again" else if (all) "Won't count this merchant on this card" else "Not counted in due")
+                        },
+                        onSetCardDue = { cardId, minor ->
+                            viewModel.setCardDue(cardId, minor) { result ->
+                                result.onSuccess { notify("Due updated · only new spends are added from now") }
+                                    .onFailure { notify(it.message ?: "Could not update due") }
+                            }
+                        },
                         onTransactionClick = { selectedTransaction = it }
                     )
 

@@ -41,10 +41,26 @@ class FinanceViewModel(application: Application) :
 
     /** Bank-reported balance / card statement vs app balance, per account. Recomputed when balances change. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val healthTick = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     val accountHealth: StateFlow<Map<String, com.finvault.app.data.local.AccountHealth>> =
-        repository.observeBalances()
+        kotlinx.coroutines.flow.combine(repository.observeBalances(), healthTick) { _, _ -> }
             .mapLatest { runCatching { repository.accountHealth() }.getOrDefault(emptyMap()) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    fun setChargeDue(cardId: String, transactionId: String, due: Boolean, allFromMerchant: Boolean) {
+        viewModelScope.launch {
+            runCatching { repository.setChargeDue(cardId, transactionId, due, allFromMerchant) }
+            healthTick.value++
+        }
+    }
+
+    fun setCardDue(cardId: String, dueMinor: Long, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.setCardDue(cardId, dueMinor) })
+            healthTick.value++
+        }
+    }
 
     fun matchReported(accountId: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch { onResult(runCatching { repository.matchReported(accountId) }) }
@@ -252,6 +268,6 @@ class FinanceViewModel(application: Application) :
 
     private companion object {
         const val KEY_SMS_MAPPING_VERSION = "sms_mapping_version"
-        const val SMS_MAPPING_VERSION = 9
+        const val SMS_MAPPING_VERSION = 10
     }
 }
