@@ -19,6 +19,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     companion object {
         const val CASH = "account_cash"
         const val BANK = "account_primary_bank"
+        /** Ownership score that proves an alert-made account is the user's (see refreshAccountOwnership). */
+        const val OWNERSHIP_PROOF = 60
         const val CREDIT_CARD = "account_credit_card"
 
         const val GENERAL_EXPENSE = "expense_general"
@@ -103,7 +105,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
         return runCatching {
             database.withTransaction {
-                val base = applyAccountAliases(mapped)
+                val base = resolveAccountIdentity(applyAccountAliases(mapped), item.sender)
                 database.accountDao().insertAccounts(base.accounts)
 
                 val posting = applyLearnedRules(resolveOwnCounterparty(base))
@@ -209,10 +211,115 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         merged
     }
 
+    /**
+     * Never invent an account from weak evidence. An account number that is new to the app is
+     * only created from the bank's own alert. A payment app / unknown sender, or a debit card
+     * number, goes to the bank's one known account (else the generic Bank / Card account).
+     */
+    private suspend fun resolveAccountIdentity(posting: SmsPosting, sender: String): SmsPosting {
+        val dao = database.accountDao()
+        val existing = dao.getOwnSmsAccounts()
+        val fromBank = SmsTransactionMapper.knownBank(sender) != null
+        val replace = HashMap<String, String>()
+        posting.accounts.filter { a -> existing.none { it.id == a.id } }.forEach { a ->
+            val isCard = a.id.startsWith("card_")
+            if (fromBank && !(posting.accountIsDebitCard && !isCard)) return@forEach
+            val prefix = a.id.substringBeforeLast('_') + "_"
+            val target = existing.filter { it.id.startsWith(prefix) && it.isOwned }.singleOrNull()?.id
+                // The bank's own alert about a debit card we can't place yet: keep it as a possible account.
+                ?: if (fromBank) return@forEach else if (isCard) CREDIT_CARD else BANK
+            replace[a.id] = target
+            // A debit card always belongs to that bank account: remember it for its next alerts.
+            if (posting.accountIsDebitCard && target != BANK && target != CREDIT_CARD) {
+                database.merchantRuleDao().upsert(MerchantRuleEntity("acct:${a.id}", MerchantRuleEntity.ACCOUNT_ALIAS, target))
+            }
+        }
+        if (replace.isEmpty()) return posting
+        fun map(id: String?) = id?.let { replace[it] ?: it }
+        return posting.copy(
+            command = posting.command.copy(
+                fromAccountId = map(posting.command.fromAccountId),
+                toAccountId = map(posting.command.toAccountId)
+            ),
+            accounts = posting.accounts.filter { it.id !in replace },
+            ownAccountId = map(posting.ownAccountId) ?: posting.ownAccountId
+        )
+    }
+
+    /**
+     * Decides which alert-made accounts are really the user's. Proof (any one): a card bill,
+     * a balance ("Avl Bal") or available limit printed for that account, or 3+ alerts from the
+     * bank's own sender. Payment-app mentions alone never prove it. Unproven accounts stay
+     * POSSIBLE (out of lists and counts) until proven or the user answers. Returns how many changed.
+     */
+    suspend fun refreshAccountOwnership(): Int = withContext(Dispatchers.IO) {
+        val dao = database.accountDao()
+        val recon = database.reconciliationDao()
+        val cards = database.cardDao().getAll().associateBy { it.accountId }
+        var changed = 0
+        dao.getOwnSmsAccounts().forEach { account ->
+            if (account.ownership == AccountEntity.MINE || account.ownership == AccountEntity.NOT_MINE) return@forEach
+            val suffix = account.id.substringAfterLast('_')
+            var score = 0
+            if (account.id.startsWith("card_")) {
+                if (recon.latestStatement(account.id)?.takeIf { it.source != "Manual" } != null) score += 100
+                if (cards[account.id]?.availableLimitMinor != null) score += 60
+            }
+            recon.recentSmsTransactions(account.id).forEach { t ->
+                val e = evidenceOf(t)
+                val bankAlert = e.sender?.let { SmsTransactionMapper.knownBank(it) } != null
+                score += when {
+                    bankAlert && e.balanceAfter != null && e.accountHint == suffix -> 60
+                    bankAlert -> 20
+                    else -> 5
+                }
+            }
+            val ownership = if (score >= OWNERSHIP_PROOF) AccountEntity.CONFIRMED else AccountEntity.POSSIBLE
+            changed += dao.setOwnership(account.id, ownership)
+        }
+        changed
+    }
+
+    /**
+     * Deletes alert-made accounts nothing points to any more (no transactions, no bill), e.g.
+     * ones created from someone else's account number before the parser knew better.
+     */
+    suspend fun removeEmptyAccounts(): Int = withContext(Dispatchers.IO) {
+        val dao = database.accountDao()
+        val recon = database.reconciliationDao()
+        var removed = 0
+        dao.getOwnSmsAccounts().forEach { account ->
+            if (account.ownership == AccountEntity.MINE) return@forEach
+            if (dao.lineCount(account.id) > 0 || recon.latestStatement(account.id) != null) return@forEach
+            removed += dao.deleteAccount(account.id)
+        }
+        removed
+    }
+
+    /**
+     * The user's answer for a possible account. Mine: it counts from now on. Not mine: its
+     * transactions move to that bank's one account (or the generic Bank / Card account) and
+     * future alerts with that number go there too.
+     */
+    suspend fun setAccountMine(accountId: String, mine: Boolean) = withContext(Dispatchers.IO) {
+        val dao = database.accountDao()
+        val account = dao.getAccount(accountId) ?: return@withContext
+        if (mine) {
+            dao.setOwnership(accountId, AccountEntity.MINE)
+            return@withContext
+        }
+        val prefix = accountId.substringBeforeLast('_') + "_"
+        val target = dao.getOwnSmsAccounts().filter { it.id != accountId && it.id.startsWith(prefix) && it.isOwned }
+            .singleOrNull()?.id ?: if (account.accountType == "LIABILITY") CREDIT_CARD else BANK
+        mergeAccounts(accountId, target)
+    }
+
     private data class Partner(val transaction: FinancialTransactionEntity, val referenceMatched: Boolean)
 
     /** What the alert behind a transaction proves: its reference, balance after and account digits. */
-    private data class Evidence(val reference: String?, val balanceAfter: Long?, val accountHint: String?)
+    private data class Evidence(
+        val reference: String?, val balanceAfter: Long?, val accountHint: String?, val sender: String? = null
+    )
 
     private val evidenceCache = HashMap<String, Evidence>()
 
@@ -221,7 +328,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         evidenceCache[smsId]?.let { return it }
         val sms = database.smsObservationDao().getById(smsId) ?: return Evidence(null, null, null)
         val parsed = runCatching { SmsParser.parse(SmsBodyCrypto.decrypt(sms.body)) }.getOrNull()
-        return Evidence(parsed?.referenceId, parsed?.balanceAfterMinor, parsed?.accountHint?.takeLast(4))
+        return Evidence(parsed?.referenceId, parsed?.balanceAfterMinor, parsed?.accountHint?.takeLast(4), sms.sender)
             .also { evidenceCache[smsId] = it }
     }
 
@@ -835,7 +942,10 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     suspend fun accountHealth(): Map<String, AccountHealth> = withContext(Dispatchers.IO) {
         val recon = database.reconciliationDao()
         val result = HashMap<String, AccountHealth>()
-        val ownAccounts = database.accountDao().getOwnSmsAccounts()
+        // Proven accounts only, plus the generic card (alerts that didn't name a card), so Home and the
+        // Cards tab show the same due for every card they list.
+        val ownAccounts = database.accountDao().getOwnSmsAccounts().filter { it.isOwned } +
+                listOfNotNull(database.accountDao().getAccount(CREDIT_CARD))
         val cardCount = ownAccounts.count { it.accountType == "LIABILITY" && it.id.startsWith("card_") }
         // Bank-side bill payments often don't name the card and land on the generic card account.
         // Count them for this card when it's the only card, or when the amount matches its bill.
@@ -860,13 +970,18 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             if (account.accountType == "LIABILITY") {
                 val zone = java.time.ZoneId.systemDefault()
                 val now = System.currentTimeMillis()
-                val card = cards[account.id] ?: CardEntity(account.id).also { database.cardDao().insertIfMissing(it) }
+                val generic = account.id == CREDIT_CARD
+                val card = cards[account.id]
+                    ?: if (generic) null else CardEntity(account.id).also { database.cardDao().insertIfMissing(it) }
                 // Two cycles back is enough: the current bill's charges and what came after.
                 val from = now - 75L * 24 * 60 * 60 * 1000
                 val moves = recon.movesOn(account.id, from)
                 val statements = recon.statementsFor(account.id)
                 val latestBill = statements.firstOrNull { it.source != "Manual" }?.totalDueMinor
-                val unnamed = unnamedPayments(from, latestBill)
+                // Payments into the generic card are its own when there's no specific card to give them to.
+                val unnamed = if (generic) emptyList() else unnamedPayments(from, latestBill)
+                val ownPayments = moves.filter { it.toAccountId == account.id && it.type == "TRANSFER" }
+                    .takeUnless { generic && cardCount > 0 } ?: emptyList()
                 val excluded = excludedCharges(account.id, from)
                 fun List<FinancialTransactionEntity>.moves() = map { CardMove(it.id, it.amountMinor, it.occurredAt) }
                 val due = CardDueCalculator.compute(
@@ -875,7 +990,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                         statements = statements,
                         charges = moves.filter { it.fromAccountId == account.id }.moves(),
                         credits = moves.filter { it.toAccountId == account.id && it.type == "REFUND" }.moves(),
-                        payments = (moves.filter { it.toAccountId == account.id && it.type == "TRANSFER" } + unnamed).moves(),
+                        payments = (ownPayments + unnamed).moves(),
                         excludedIds = excluded.map { it.id }.toSet(),
                         lastPaymentAt = listOfNotNull(
                             recon.lastPaymentAt(account.id),
@@ -908,7 +1023,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     billFromMillis = due.billFromMillis,
                     billToMillis = due.billToMillis,
                     nextBillMillis = due.nextBillMillis,
-                    creditLimitMinor = card.creditLimitMinor,
+                    creditLimitMinor = card?.creditLimitMinor,
                     availableLimitMinor = due.availableLimitMinor
                 )
             } else {

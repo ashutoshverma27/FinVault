@@ -319,7 +319,7 @@ private fun SummaryCard(
         Text("SPENT", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
+            FitText(
                 money(summary.expenseMinor),
                 style = MaterialTheme.typography.displaySmall,
                 modifier = Modifier.weight(1f, fill = false)
@@ -345,7 +345,7 @@ private fun SummaryCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(
+                FitText(
                     money(remaining),
                     style = MaterialTheme.typography.titleLarge,
                     color = if (remaining >= 0) FvColors.Income else FvColors.Expense
@@ -406,7 +406,7 @@ private fun Metric(modifier: Modifier, label: String, value: String, color: Colo
                 tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.height(4.dp))
-        Text(value, style = MaterialTheme.typography.titleMedium, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FitText(value, style = MaterialTheme.typography.titleMedium, color = color)
     }
 }
 
@@ -476,7 +476,8 @@ private fun PaymentAccountCard(transactions: List<TransactionListItem>) {
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
-                        Text(money(row.amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(8.dp))
+                        Text(money(row.amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -560,10 +561,12 @@ private fun CategoryCard(
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f)
                         )
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             money(category.amountMinor),
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, softWrap = false
                         )
                     }
                     Spacer(Modifier.height(6.dp))

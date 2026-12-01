@@ -306,7 +306,9 @@ private fun FinVaultApp(
                         onOpenActivity = { openInsights(InsightsView.TRANSACTIONS) },
                         onOpenSms = { tab = Tab.INBOX },
                         onTransactionClick = { selectedTransaction = it },
-                        onAccountClick = { balanceAccount = it }
+                        onAccountClick = { balanceAccount = it },
+                        onAccountMine = viewModel::setAccountMine,
+                        health = accountHealth
                     )
 
                     "INSIGHTS_TRANSACTIONS" -> ActivityScreen(

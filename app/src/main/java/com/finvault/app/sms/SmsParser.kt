@@ -26,6 +26,8 @@ data class ParsedSms(
     val referenceId: String? = null,
     /** Other masked account / card suffixes in the message (e.g. the account money went to). */
     val otherAccountHints: List<String> = emptyList(),
+    /** [accountHint] is a debit card number (belongs to a bank account, isn't one itself). */
+    val accountIsDebitCard: Boolean = false,
     /** Account balance after this transaction, as printed by the bank (bank accounts only). */
     val balanceAfterMinor: Long? = null,
     /** Transaction date written in the message, if any. */
@@ -77,6 +79,32 @@ object SmsParser {
     private val maskedAccountPattern = Regex(
         """(?i)(?:a/?c|acct?|account|card|ending)\s*(?:no\.?\s*)?(?:[x*.]+\s*)?(\d{3,6})\b|[x*]{2,}(\d{3,6})\b"""
     )
+
+    /** Just before a masked number: it's the user's own ("your a/c XX12"). */
+    private val ownBefore = Regex("""(?i)\byour\W+(?:\w+\W+){0,4}$""")
+    /** Debits: the account the money went to ("to A/c XX12", "beneficiary A/c XX12") is someone else's. */
+    private val otherBeforeDebit = Regex(
+        """(?i)\b(?:to|beneficiary|payee|favou?r of|towards)\W+(?:\w+\W+){0,3}$"""
+    )
+    /** The payee whatever the direction: "transferred / sent / paid to A/c XX12", "beneficiary A/c XX12". */
+    private val otherAlways = Regex(
+        """(?i)\b(?:(?:transferred|sent|paid|remitted)\s+to|beneficiary|payee|favou?r of)\W+(?:\w+\W+){0,3}$"""
+    )
+    /** Credits: the account the money came from ("from A/c XX12", "by A/c XX12") is someone else's. */
+    private val otherBeforeCredit = Regex("""(?i)\b(?:from|by|sender|remitter)\W+(?:\w+\W+){0,3}$""")
+
+    /**
+     * The masked number that is the user's own account / card: "your …" always is; the payee of a
+     * debit and the payer of a credit are not. Null when every number is the other party's.
+     */
+    private fun ownAccountMatch(message: String, isDebit: Boolean, isCredit: Boolean): MatchResult? =
+        maskedAccountPattern.findAll(message).firstOrNull { m ->
+            val before = message.substring(maxOf(0, m.range.first - 30), m.range.first)
+            ownBefore.containsMatchIn(before) ||
+                    !(otherAlways.containsMatchIn(before) ||
+                            (isDebit && otherBeforeDebit.containsMatchIn(before)) ||
+                            (isCredit && otherBeforeCredit.containsMatchIn(before)))
+        }
 
     private val promotionalPattern = Regex(
         """(?i)\b(offer|offers|cashback of upto|win|winner|congratulations|apply now|pre-?approved|eligible for|get upto|get up to|upto \d+% off|limited period|hurry|voucher|coupon|lucky draw|click here to claim|loan of|instant loan|credit limit increase|shop now|sale)\b"""
@@ -370,9 +398,10 @@ object SmsParser {
         // Money coming back for an earlier purchase. A debit that mentions "reversal" is not one.
         val isRefund = isFailedReversal || (refundPattern.containsMatchIn(message) && !isDebit)
 
-        val accountHint = maskedAccountPattern.find(message)?.let { match ->
-            match.groupValues.drop(1).firstOrNull { it.isNotEmpty() }
-        }
+        val ownMatch = ownAccountMatch(message, isDebit, isCredit)
+        val accountHint = ownMatch?.let { match -> match.groupValues.drop(1).firstOrNull { it.isNotEmpty() } }
+        val accountIsDebitCard = ownMatch != null &&
+                debitCardPattern.containsMatchIn(message.substring(maxOf(0, ownMatch.range.first - 25), ownMatch.range.last + 1))
         val otherAccountHints = counterpartyAccountPattern.findAll(message)
             .mapNotNull { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } }
             .filter { it != accountHint }
@@ -492,6 +521,7 @@ object SmsParser {
             suggestedDestinationId = destinationId,
             referenceId = referenceId,
             otherAccountHints = otherAccountHints,
+            accountIsDebitCard = accountIsDebitCard,
             balanceAfterMinor = if (isCreditCard) null else extractBalance(message),
             transactionDate = extractDate(message)
         )

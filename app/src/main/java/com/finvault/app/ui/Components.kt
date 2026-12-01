@@ -1,6 +1,7 @@
 package com.finvault.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,6 +83,7 @@ fun categoryVisual(categoryId: String?): Visual = when (categoryId) {
  */
 fun visibleMoneyAccounts(balances: List<com.finvault.app.data.local.AccountBalance>) = balances
     .filter { it.accountType == "ASSET" || it.accountType == "LIABILITY" }
+    .filter { it.isOwned }
     .filterNot { it.accountId == FinVaultRepository.INVESTMENTS }
     .filterNot {
         it.balanceMinor == 0L && it.accountId in setOf(
@@ -89,6 +91,11 @@ fun visibleMoneyAccounts(balances: List<com.finvault.app.data.local.AccountBalan
         )
     }
     .sortedWith(compareBy({ it.accountType != "ASSET" }, { -kotlin.math.abs(it.balanceMinor) }))
+
+/** Accounts seen in alerts but not yet proven to be the user's ("is this yours?"). */
+fun possibleAccounts(balances: List<com.finvault.app.data.local.AccountBalance>) = balances
+    .filter { it.ownership == com.finvault.app.data.local.AccountEntity.POSSIBLE }
+    .sortedWith(compareBy({ it.accountType != "ASSET" }, { it.name }))
 
 fun accountVisual(accountId: String?): Visual = when {
     accountId?.startsWith("bank_") == true -> Visual(Icons.Rounded.AccountBalance, FvColors.Blue)
@@ -360,7 +367,7 @@ fun Pill(
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(4.dp))
         }
-        Text(text, style = MaterialTheme.typography.labelMedium, color = color)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, softWrap = false)
     }
 }
 
@@ -386,4 +393,30 @@ fun ProgressTrack(
                 .background(color)
         )
     }
+}
+
+
+/** One-line text that shrinks (down to [minSize]) instead of wrapping, e.g. big amounts. */
+@Composable
+fun FitText(
+    text: String,
+    style: androidx.compose.ui.text.TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontWeight: androidx.compose.ui.text.font.FontWeight? = null,
+    minSize: androidx.compose.ui.unit.TextUnit = 11.sp
+) {
+    val textColor = if (color != Color.Unspecified) color
+    else if (style.color != Color.Unspecified) style.color
+    else androidx.compose.material3.LocalContentColor.current
+    androidx.compose.foundation.text.BasicText(
+        text = text,
+        modifier = modifier,
+        style = style.merge(color = textColor, fontWeight = fontWeight),
+        maxLines = 1,
+        softWrap = false,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(
+            minFontSize = minSize, maxFontSize = style.fontSize, stepSize = 0.5.sp
+        )
+    )
 }

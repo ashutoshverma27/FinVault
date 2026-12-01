@@ -24,6 +24,11 @@ class PortfolioViewModel(application: Application) : AndroidViewModel(applicatio
     private val gmailConnectedFlow = MutableStateFlow(GmailSync.isConnected(application))
     val gmailConnected = gmailConnectedFlow.asStateFlow()
 
+    init {
+        // ETFs from an older demat CAS import were filed under mutual funds.
+        viewModelScope.launch { runCatching { repository.moveEtfsToStocks() } }
+    }
+
     private val busyFlow = MutableStateFlow(false)
     val busy = busyFlow.asStateFlow()
 

@@ -105,4 +105,12 @@ class CasParserTest {
         assertEquals(33.0, h.getValue("INE075A01022").units, 0.001)
         assertEquals("31-10-2026", h.getValue("INE075A01022").priceDate)
     }
+
+    @Test
+    fun etfsAreStocks_fundsOfEtfsAreMutualFunds() {
+        org.junit.Assert.assertTrue(CasParser.isEtf("NIPPON INDIA ETF NIFTY 50 BEES"))
+        org.junit.Assert.assertTrue(CasParser.isEtf("Mirae Asset NYSE FANG+ ETF"))
+        org.junit.Assert.assertFalse(CasParser.isEtf("ICICI Prudential Nifty ETF FOF - Direct Plan"))
+        org.junit.Assert.assertFalse(CasParser.isEtf("Parag Parikh Flexi Cap Fund - Direct Growth"))
+    }
 }

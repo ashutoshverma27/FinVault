@@ -55,6 +55,10 @@ under the right section, with the enforcing code location. Update existing lines
   latest bill, and the bill → due gap from the median of recent bills. — `CardEntity`, `learnCardFacts`
 - Credit limit comes from bills, available limit from card spend alerts ("Avl Lmt"); an older alert never
   overwrites a newer limit. — `SmsParser.parseAvailableLimit`, `CardDao.updateAvailable`
+- **Home and the Cards tab always show the same card dues.** Both read `accountHealth`: the Home card tile
+  shows Bill due, with "₹Y after bill" under it. Net worth counts bill due + spent after bill (the Cards
+  header totals). The generic card (alerts that named no card) gets the same due calculation, and only
+  proven cards are listed. — `HomeScreen.AccountsRow`, `FinVaultRepository.accountHealth`
 - Parser changes affecting statements: bump `CURRENT_SCAN_VERSION` (SMS) and `SYNC_VERSION`
   (Gmail) so history is re-scanned.
 
@@ -64,3 +68,38 @@ under the right section, with the enforcing code location. Update existing lines
 ## When you change detection rules
 - Bump `SMS_MAPPING_VERSION` in `FinanceViewModel` so existing auto-added SMS are re-posted
   with the new rules. User-confirmed (POSTED) transactions are never rewritten.
+
+## UI layout
+- Amounts never wrap onto a second line. Big figures shrink to fit (`FitText` in `ui/Components.kt`),
+  used for the Insights spent / income / invested / left figures and the Cards header totals.
+  Row amounts stay on one line.
+- Inbox source rows: the button ("Go live" / "Sync" / "Connect") and the Live / Periodic pill sit on the
+  title line, and the subtitle ("Scanning… N checked · M found") uses the full width below it. Buttons,
+  pills and "Mark all checked" never wrap. — `SmsScreen.SourceRow`, `Pill`
+
+## Accounts and cards: count only real ones
+- **Never count an account that isn't proven yours.** An account made from alerts is POSSIBLE until one of
+  these proves it: a card bill, a balance ("Avl Bal") or available limit printed for that number, or 3+
+  alerts from the bank's own sender. Payment-app mentions alone never do. Possible accounts are left out of
+  account lists, the Cards tab and net worth, and are shown under "Possible accounts" (Mine / Not mine).
+  The user's answer is final. — `FinVaultRepository.refreshAccountOwnership`, `AccountEntity.ownership`,
+  `visibleMoneyAccounts`
+- **The other party's number is not the user's account.** "Transferred / sent / paid to A/c XX", the
+  beneficiary, the payee of a debit and the payer of a credit are counterparties. "Your a/c XX" is always
+  the user's. — `SmsParser.ownAccountMatch`
+- A new account number is only created from the bank's own alert. Payment-app / unknown senders and debit
+  card numbers go to that bank's one known account, and a debit card is remembered as an alias of it.
+  — `resolveAccountIdentity`
+- "Not mine" moves the account's transactions into that bank's one account (or generic Bank / Card), and
+  future alerts with that number go there. Accounts left with no transactions and no bill are deleted on
+  re-map. — `setAccountMine`, `removeEmptyAccounts`
+
+## Portfolio
+- Mutual funds go under the **MF** tab. ETFs, even with an "INF" ISIN in a demat (CDSL / NSDL) CAS, are
+  **Stocks**; an ETF fund-of-funds is still an MF. ETFs imported earlier are moved to Stocks.
+  — `CasParser.isEtf`, `PortfolioRepository.moveEtfsToStocks`, `PortfolioScreen`
+
+## Housekeeping
+- Balance adjustments ("Set balance" / "Match bank") are bookkeeping only. They never appear in Activity,
+  Recent, Insights lists or any transaction list, and are never income or spending.
+  — `TransactionDao.observeTransactionItems` (`type != 'ADJUSTMENT'`)

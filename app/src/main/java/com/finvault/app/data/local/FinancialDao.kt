@@ -39,6 +39,7 @@ interface AccountDao {
             a.id AS accountId,
             a.name AS name,
             a.accountType AS accountType,
+            a.ownership AS ownership,
             CASE
                 WHEN a.accountType IN ('ASSET', 'EXPENSE')
                     THEN COALESCE(SUM(j.debitMinor - j.creditMinor), 0)
@@ -46,7 +47,7 @@ interface AccountDao {
             END AS balanceMinor
         FROM accounts a
         LEFT JOIN journal_lines j ON j.accountId = a.id
-        GROUP BY a.id, a.name, a.accountType
+        GROUP BY a.id, a.name, a.accountType, a.ownership
         ORDER BY a.accountType, a.name
         """
     )
@@ -72,6 +73,9 @@ interface AccountDao {
 
     @Query("DELETE FROM accounts WHERE id = :id AND isSystem = 0")
     suspend fun deleteAccount(id: String): Int
+
+    @Query("UPDATE accounts SET ownership = :ownership WHERE id = :id AND ownership != :ownership")
+    suspend fun setOwnership(id: String, ownership: String): Int
 
     @Query("SELECT COUNT(*) FROM journal_lines WHERE accountId = :id")
     suspend fun lineCount(id: String): Int
@@ -264,6 +268,7 @@ interface TransactionDao {
         LEFT JOIN accounts d ON d.id = t.toAccountId
         WHERE t.occurredAt >= :startMillis
           AND t.occurredAt < :endMillis
+          AND t.type != 'ADJUSTMENT'
         ORDER BY t.occurredAt DESC, t.createdAt DESC
         """
     )

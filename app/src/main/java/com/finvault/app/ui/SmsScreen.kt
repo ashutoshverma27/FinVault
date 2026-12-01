@@ -242,7 +242,7 @@ fun SmsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = onConfirmAll) { Text("Mark all checked") }
+                    TextButton(onClick = onConfirmAll) { Text("Mark all checked", maxLines = 1, softWrap = false) }
                 }
             }
             items(autoPosted, key = { "auto-" + it.id }) { item ->
@@ -449,19 +449,27 @@ private fun SourceRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.padding(vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.Top) {
             IconBadge(Visual(if (error) Icons.Rounded.Warning else icon, if (error) FvColors.Coral else FvColors.Mint))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                     Spacer(Modifier.width(8.dp))
                     when {
                         !connected -> Pill("Off", FvColors.Slate)
                         live -> Pill("Live", FvColors.Mint, icon = Icons.Rounded.Check)
                         else -> Pill("Periodic", FvColors.Amber)
                     }
+                    Spacer(Modifier.weight(1f))
+                    FilledTonalButton(
+                        onClick = action.second,
+                        enabled = actionEnabled,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) { Text(action.first, maxLines = 1, softWrap = false) }
                 }
+                Spacer(Modifier.height(4.dp))
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -470,15 +478,9 @@ private fun SourceRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            FilledTonalButton(
-                onClick = action.second,
-                enabled = actionEnabled,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-            ) { Text(action.first) }
             if (onDisconnect != null) {
                 Box {
-                    IconButton(onClick = { menu = true }) {
+                    IconButton(onClick = { menu = true }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

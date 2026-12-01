@@ -386,4 +386,33 @@ class SmsParserTest {
         assertEquals(FinVaultRepository.CREDIT_CARD, sms.suggestedAccountId)
         assertEquals(FinVaultRepository.FOOD_EXPENSE, sms.suggestedCategoryId)
     }
+
+    // ---- Which masked number is the user's own account ----------------------------
+
+    @Test
+    fun debitToSomeoneElsesAccount_ownAccountIsTheSender() {
+        val sms = parsed("Rs 5,000.00 transferred to A/c XX5678 from your A/c XX1234 via IMPS. Ref 412345678901")
+        assertEquals("1234", sms.accountHint)
+        assertTrue("5678" in sms.otherAccountHints)
+    }
+
+    @Test
+    fun creditFromSomeoneElsesAccount_ownAccountIsTheReceiver() {
+        val sms = parsed("Rs 2,500 credited to A/c XX1234 by A/c XX9999 on 20-11-26. Avl Bal Rs 10,000.00")
+        assertEquals("1234", sms.accountHint)
+    }
+
+    @Test
+    fun onlyThePayeesNumber_noOwnAccountGuessed() {
+        val sms = parsed("Rs 1,000 debited for IMPS to beneficiary A/c XX7777. Ref 412345678902")
+        assertNull(sms.accountHint)
+        assertTrue("7777" in sms.otherAccountHints)
+    }
+
+    @Test
+    fun debitCardSpend_isMarkedAsDebitCard() {
+        val sms = parsed("Rs 450.00 spent on your Debit Card XX4321 at DMART on 20-11-26. Avl Bal Rs 9,550.00")
+        assertEquals("4321", sms.accountHint)
+        assertTrue(sms.accountIsDebitCard)
+    }
 }

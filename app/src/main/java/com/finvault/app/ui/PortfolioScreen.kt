@@ -122,7 +122,7 @@ fun PortfolioScreen(
                 Text(money(total), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Mutual funds ${money(mfTotal)} · Stocks ${money(stockTotal)} · Gold & silver ${money(metalTotal)}" +
+                    "MF ${money(mfTotal)} · Stocks ${money(stockTotal)} · Gold & silver ${money(metalTotal)}" +
                             (if (usTotal > 0) " · US stocks ${money(usTotal)}" else "") +
                             (if (cryptoTotal > 0) " · Crypto ${money(cryptoTotal)}" else ""),
                     style = MaterialTheme.typography.bodySmall,
@@ -154,7 +154,7 @@ fun PortfolioScreen(
 
         item {
             androidx.compose.material3.SecondaryScrollableTabRow(selectedTabIndex = section, edgePadding = 0.dp) {
-                listOf("Funds", "Stocks", "Gold", "Crypto", "US Stocks", "Banks").forEachIndexed { i, label ->
+                listOf("MF", "Stocks", "Gold", "Crypto", "US Stocks", "Banks").forEachIndexed { i, label ->
                     androidx.compose.material3.Tab(selected = section == i, onClick = { section = i }, text = { Text(label) })
                 }
             }
@@ -249,7 +249,7 @@ fun PortfolioScreen(
 
         item {
             SectionHeader(
-                when (section) { 0 -> "Mutual funds"; 1 -> "Stocks"; 3 -> "Crypto"; 4 -> "US stocks"; else -> "Gold & Silver" } + " · " + money(shown.sumOf { it.valueMinor }),
+                when (section) { 0 -> "MF"; 1 -> "Stocks"; 3 -> "Crypto"; 4 -> "US stocks"; else -> "Gold & Silver" } + " · " + money(shown.sumOf { it.valueMinor }),
                 trailing = shown.size.toString()
             )
         }

@@ -26,6 +26,13 @@ data class CasHolding(
  */
 object CasParser {
 
+    private val etfName = Regex("""(?i)\betf\b|bees\b|exchange traded""")
+    private val fundOfFunds = Regex("""(?i)\bfo\s?f\b|fund of funds?""")
+
+    /** Exchange-traded fund (listed like a stock): "Nippon India ETF Nifty BeES". An ETF fund-of-funds is a mutual fund. */
+    fun isEtf(name: String): Boolean = etfName.containsMatchIn(name) && !fundOfFunds.containsMatchIn(name)
+
+
     private val isinPattern = Regex("""\b(IN[EF][A-Z0-9]{9})\b""")
     private val closingUnitsPattern = Regex("""(?i)closing\s+unit\s+balance\s*:?\s*([0-9][0-9,]*\.?[0-9]*)""")
     private val navPattern = Regex("""(?i)\bNAV\s+on\s+([0-9]{1,2}[-/ ][A-Za-z0-9]{2,3}[-/ ][0-9]{2,4})\s*:?\s*(?:INR|Rs\.?|₹)?\s*([0-9][0-9,]*\.?[0-9]*)""")
@@ -130,7 +137,7 @@ object CasParser {
             val holding = CasHolding(
                 isin = isin,
                 name = name,
-                assetType = if (isin.startsWith("INF")) "MF" else "STOCK",
+                assetType = if (isin.startsWith("INF") && !isEtf(name)) "MF" else "STOCK",
                 units = match.first,
                 price = match.second,
                 priceDate = statementDate

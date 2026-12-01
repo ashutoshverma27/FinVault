@@ -13,8 +13,22 @@ data class AccountEntity(
     val accountType: String,
     val currency: String = "INR",
     val isSystem: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
-)
+    val createdAt: Long = System.currentTimeMillis(),
+    /**
+     * Is this really the user's account? CONFIRMED (proven by a bill / balance / limit or enough bank
+     * alerts), POSSIBLE (seen, not proven: kept out of account lists and counts), MINE / NOT_MINE (user said).
+     */
+    @androidx.room.ColumnInfo(defaultValue = "CONFIRMED") val ownership: String = CONFIRMED
+) {
+    companion object {
+        const val CONFIRMED = "CONFIRMED"
+        const val POSSIBLE = "POSSIBLE"
+        const val MINE = "MINE"
+        const val NOT_MINE = "NOT_MINE"
+    }
+
+    val isOwned: Boolean get() = ownership == CONFIRMED || ownership == MINE
+}
 
 @Entity(
     tableName = "financial_transactions",
@@ -125,8 +139,12 @@ data class AccountBalance(
     val accountId: String,
     val name: String,
     val accountType: String,
-    val balanceMinor: Long
-)
+    val balanceMinor: Long,
+    /** See [AccountEntity.ownership]. */
+    val ownership: String = AccountEntity.CONFIRMED
+) {
+    val isOwned: Boolean get() = ownership == AccountEntity.CONFIRMED || ownership == AccountEntity.MINE
+}
 
 /**
  * Stores only SMS messages that look like financial transactions.

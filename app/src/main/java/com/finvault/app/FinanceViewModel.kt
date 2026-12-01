@@ -45,7 +45,11 @@ class FinanceViewModel(application: Application) :
 
     val accountHealth: StateFlow<Map<String, com.finvault.app.data.local.AccountHealth>> =
         kotlinx.coroutines.flow.combine(repository.observeBalances(), healthTick) { _, _ -> }
-            .mapLatest { runCatching { repository.accountHealth() }.getOrDefault(emptyMap()) }
+            .mapLatest {
+                // Only writes accounts whose status really changed, so this settles after one pass.
+                runCatching { repository.refreshAccountOwnership() }
+                runCatching { repository.accountHealth() }.getOrDefault(emptyMap())
+            }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     fun setChargeDue(cardId: String, transactionId: String, due: Boolean, allFromMerchant: Boolean) {
@@ -129,6 +133,7 @@ class FinanceViewModel(application: Application) :
                 repository.removeEmailDuplicates()
                 repository.mergeDuplicateAccounts()
                 repository.removeRejectedPostedSms()
+                repository.removeEmptyAccounts()
                 prefs.edit().putInt(KEY_SMS_MAPPING_VERSION, SMS_MAPPING_VERSION).apply()
             } else {
                 // Anything detected while the app was closed goes into the ledger now.
@@ -210,6 +215,14 @@ class FinanceViewModel(application: Application) :
         }
     }
 
+    /** User's answer for a possible account: mine (counts), or not mine (merged into the bank's account). */
+    fun setAccountMine(accountId: String, mine: Boolean) {
+        viewModelScope.launch {
+            runCatching { repository.setAccountMine(accountId, mine) }
+            healthTick.value++
+        }
+    }
+
     fun mergeAccounts(fromId: String, intoId: String, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch { onResult(runCatching { repository.mergeAccounts(fromId, intoId) }) }
     }
@@ -275,6 +288,6 @@ class FinanceViewModel(application: Application) :
 
     private companion object {
         const val KEY_SMS_MAPPING_VERSION = "sms_mapping_version"
-        const val SMS_MAPPING_VERSION = 12
+        const val SMS_MAPPING_VERSION = 13
     }
 }

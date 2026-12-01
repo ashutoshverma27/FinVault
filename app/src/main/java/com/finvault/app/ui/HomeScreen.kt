@@ -60,7 +60,11 @@ fun HomeScreen(
     onTransactionClick: (TransactionListItem) -> Unit,
     onAccountClick: (AccountBalance) -> Unit,
     /** Market value of CAS holdings (MF + stocks); 0 if none imported. */
-    holdingsValueMinor: Long = 0L
+    holdingsValueMinor: Long = 0L,
+    /** Answer for a possible account: true = mine, false = not mine. */
+    onAccountMine: (accountId: String, mine: Boolean) -> Unit = { _, _ -> },
+    /** Card dues, the same figures the Cards tab shows. */
+    health: Map<String, com.finvault.app.data.local.AccountHealth> = emptyMap()
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -82,7 +86,12 @@ fun HomeScreen(
         item { ThisMonthCard(monthSummary, onOpenInsights) }
 
         item { SectionHeader("Accounts · tap to set balance") }
-        item { AccountsRow(balances, onAccountClick) }
+        item { AccountsRow(balances, health, onAccountClick) }
+
+        val possible = possibleAccounts(balances)
+        if (possible.isNotEmpty()) {
+            item { PossibleAccountsCard(possible, onAccountMine) }
+        }
 
         item {
             SectionHeader(
@@ -173,10 +182,10 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
     val investedAtCost = balances.firstOrNull { it.accountId == FinVaultRepository.INVESTMENTS }?.balanceMinor ?: 0L
     val investments = if (holdingsValueMinor > 0) holdingsValueMinor else investedAtCost
     val bankAndCash = balances
-        .filter { it.accountType == "ASSET" && it.accountId != FinVaultRepository.INVESTMENTS }
+        .filter { it.accountType == "ASSET" && it.accountId != FinVaultRepository.INVESTMENTS && it.isOwned }
         .sumOf { it.balanceMinor }
     val assets = bankAndCash + investments
-    val liabilities = balances.filter { it.accountType == "LIABILITY" }.sumOf { it.balanceMinor }
+    val liabilities = balances.filter { it.accountType == "LIABILITY" && it.isOwned }.sumOf { it.balanceMinor }
     val netWorth = assets - liabilities
     val needsBalances = balances.any {
         (it.accountType == "ASSET" && it.balanceMinor < 0) || (it.accountType == "LIABILITY" && it.balanceMinor < 0)
@@ -335,8 +344,54 @@ private fun ThisMonthCard(summary: MonthlySummary, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Accounts seen in alerts but not proven to be the user's (no balance / bill / enough bank
+ * alerts yet, e.g. a number from a payment app). Not counted anywhere until answered.
+ */
 @Composable
-private fun AccountsRow(balances: List<AccountBalance>, onAccountClick: (AccountBalance) -> Unit) {
+private fun PossibleAccountsCard(accounts: List<AccountBalance>, onAnswer: (String, Boolean) -> Unit) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    FvCard(onClick = { open = !open }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Possible accounts · ${accounts.size}", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Seen in alerts but not proven yours, so not counted. Tap to review.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (open) {
+            accounts.forEach { account ->
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(accountVisual(account.accountId), size = 34.dp, iconSize = 18.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        account.name, style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    )
+                    androidx.compose.material3.TextButton(onClick = { onAnswer(account.accountId, false) }) {
+                        Text("Not mine", maxLines = 1, softWrap = false)
+                    }
+                    FilledTonalButton(
+                        onClick = { onAnswer(account.accountId, true) },
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) { Text("Mine", maxLines = 1, softWrap = false) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountsRow(
+    balances: List<AccountBalance>,
+    health: Map<String, com.finvault.app.data.local.AccountHealth>,
+    onAccountClick: (AccountBalance) -> Unit
+) {
     val visible = visibleMoneyAccounts(balances)
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -360,22 +415,31 @@ private fun AccountsRow(balances: List<AccountBalance>, onAccountClick: (Account
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    val card = health[account.accountId]?.takeIf { account.accountType == "LIABILITY" }
+                    // Cards: exactly the Cards tab's figures, bill due first and new spends below it.
+                    val shown = card?.billDueMinor ?: account.balanceMinor
                     Text(
-                        money(account.balanceMinor),
+                        money(shown),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false,
                         color = when {
-                            account.accountType == "LIABILITY" && account.balanceMinor > 0 -> FvColors.Coral
-                            account.balanceMinor < 0 -> FvColors.Amber
+                            account.accountType == "LIABILITY" && shown > 0 -> FvColors.Coral
+                            shown < 0 -> FvColors.Amber
                             else -> MaterialTheme.colorScheme.onSurface
                         }
                     )
                     Text(
-                        if (account.accountType == "LIABILITY") "Amount due" else "Balance",
+                        when {
+                            card != null -> "Bill due · ${money(card.unbilledMinor)} after bill"
+                            account.accountType == "LIABILITY" -> "Amount due"
+                            else -> "Balance"
+                        },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CardStatementEntity::class,
         CardEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class FinVaultDatabase : RoomDatabase() {
@@ -205,6 +205,14 @@ abstract class FinVaultDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE accounts ADD COLUMN ownership TEXT NOT NULL DEFAULT 'CONFIRMED'")
+                // Accounts made from alerts must prove they're the user's (re-checked on next start).
+                db.execSQL("UPDATE accounts SET ownership = 'POSSIBLE' WHERE id LIKE 'bank|_%' ESCAPE '|' OR id LIKE 'card|_%' ESCAPE '|'")
+            }
+        }
+
         fun getInstance(context: Context): FinVaultDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -212,7 +220,7 @@ abstract class FinVaultDatabase : RoomDatabase() {
                     FinVaultDatabase::class.java,
                     "finvault.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                     .also { instance = it }
             }

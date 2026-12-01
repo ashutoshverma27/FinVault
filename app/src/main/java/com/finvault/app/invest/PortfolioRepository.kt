@@ -171,7 +171,20 @@ class PortfolioRepository(private val context: Context) {
      * the official scheme / company name. Returns how many holdings were priced.
      * Throws if a needed price source couldn't be reached.
      */
+    /** ETFs imported as mutual funds from a demat CAS before they were told apart: move them to Stocks. */
+    suspend fun moveEtfsToStocks(): Int = withContext(Dispatchers.IO) {
+        val etfs = dao.getAll().filter { it.assetType == "MF" && it.id.startsWith("MF_") && CasParser.isEtf(it.name) &&
+                (it.source.contains("CDSL") || it.source.contains("NSDL")) }
+        if (etfs.isEmpty()) return@withContext 0
+        database.withTransaction {
+            etfs.forEach { dao.deleteById(it.id) }
+            dao.upsertAll(etfs.map { it.copy(id = "STOCK_${it.isin}", assetType = "STOCK") })
+        }
+        etfs.size
+    }
+
     suspend fun refreshPrices(): Int = withContext(Dispatchers.IO) {
+        moveEtfsToStocks()
         val holdings = dao.getAll()
         if (holdings.isEmpty()) return@withContext 0
         val errors = mutableListOf<String>()

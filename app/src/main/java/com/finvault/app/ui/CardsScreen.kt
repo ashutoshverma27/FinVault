@@ -78,7 +78,7 @@ fun CardsScreen(
                     Column(Modifier.weight(1f)) {
                         Text("BILL DUE", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(4.dp))
-                        Text(
+                        FitText(
                             money(cards.sumOf { health[it.accountId]?.billDueMinor ?: 0 }),
                             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold
                         )
@@ -86,7 +86,7 @@ fun CardsScreen(
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                         Text("SPENT AFTER BILL", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(4.dp))
-                        Text(
+                        FitText(
                             money(cards.sumOf { health[it.accountId]?.unbilledMinor ?: 0 }),
                             style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold
                         )

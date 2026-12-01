@@ -21,7 +21,9 @@ data class SmsPosting(
     /** Balance after this transaction as printed by the bank. */
     val balanceAfterMinor: Long? = null,
     /** Last digits of the account the alert is about (to compare alerts about the same account). */
-    val accountHint: String? = null
+    val accountHint: String? = null,
+    /** [accountHint] is a debit card's number, not the bank account's. */
+    val accountIsDebitCard: Boolean = false
 )
 
 /** Turns a detected SMS into a ledger command using the parser's suggestions. */
@@ -77,12 +79,12 @@ object SmsTransactionMapper {
             return when (genericId) {
                 FinVaultRepository.BANK -> {
                     val id = "bank_${key}_$hint"
-                    newAccounts += AccountEntity(id, "$bank ••$hint", "ASSET")
+                    newAccounts += AccountEntity(id, "$bank ••$hint", "ASSET", ownership = AccountEntity.POSSIBLE)
                     id
                 }
                 FinVaultRepository.CREDIT_CARD -> {
                     val id = "card_${key}_$hint"
-                    newAccounts += AccountEntity(id, "$bank Card ••$hint", "LIABILITY")
+                    newAccounts += AccountEntity(id, "$bank Card ••$hint", "LIABILITY", ownership = AccountEntity.POSSIBLE)
                     id
                 }
                 else -> genericId
@@ -176,7 +178,8 @@ object SmsTransactionMapper {
             referenceId = parsed.referenceId,
             otherAccountHints = parsed.otherAccountHints,
             balanceAfterMinor = parsed.balanceAfterMinor,
-            accountHint = parsed.accountHint?.takeLast(4)
+            accountHint = parsed.accountHint?.takeLast(4),
+            accountIsDebitCard = parsed.accountIsDebitCard
         )
     }
 
