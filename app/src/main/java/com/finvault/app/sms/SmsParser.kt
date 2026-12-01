@@ -41,7 +41,14 @@ data class ParsedStatement(
     /** Bill (statement) date printed in the message, if any. */
     val statementDate: java.time.LocalDate? = null,
     /** A "bill of ₹X is due on …" reminder rather than the statement alert itself. */
-    val isReminder: Boolean = false
+    val isReminder: Boolean = false,
+    /** Says "statement generated / bill is ready" (not just an amount and "outstanding"). */
+    val isStatementAlert: Boolean = false,
+    /** Billing period printed on the bill. */
+    val periodStart: java.time.LocalDate? = null,
+    val periodEnd: java.time.LocalDate? = null,
+    val creditLimitMinor: Long? = null,
+    val availableLimitMinor: Long? = null
 )
 
 /**
@@ -374,13 +381,7 @@ object SmsParser {
         val referenceId = extractReference(message)
 
         // "Debit Card xx1234" is the bank account; only an explicit or implied credit card is a card account.
-        val isCreditCard = !debitCardPattern.containsMatchIn(message) && (
-                explicitCreditCardPattern.containsMatchIn(message) ||
-                        creditCardPattern.containsMatchIn(message) ||
-                        (cardPattern.containsMatchIn(message) &&
-                                Regex("""(?i)\bspent\b""").containsMatchIn(message) &&
-                                !Regex("""(?i)\b(a/?c|account)\b""").containsMatchIn(message)))
-                || explicitCreditCardPattern.containsMatchIn(message)
+        val isCreditCard = isCreditCard(message)
 
         val merchant = extractMerchant(message)
         val categoryId = suggestCategory(message, merchant, isCredit && !isRefund)
@@ -662,6 +663,37 @@ object SmsParser {
         """(?i)statement (?:date|dt\.?)|(?:statement|bill) (?:is |has been )?generated on|statement (?:for the )?period.{0,25}?\bto\b|billing (?:date|cycle).{0,25}?\bto\b"""
     )
 
+    private val periodStartKeyword = Regex("""(?i)(?:statement|billing)(?: for the)? (?:period|cycle)(?: from)?\W{0,3}""")
+    private val periodEndKeyword = Regex("""(?i)(?:statement|billing)(?: for the)? (?:period|cycle).{0,30}?(?:\bto\b|\s[-–]\s?)""")
+    private val creditLimitPattern = Regex(
+        """(?i)(?:total )?credit (?:card )?limit\b(?! (?:is )?(?:low|exceed))[^0-9₹]{0,15}?""" + STATEMENT_AMOUNT
+    )
+    private val availableLimitPattern = Regex(
+        """(?i)\b(?:avl|avbl|avail|available)\.? ?(?:credit |cr\.? )?(?:lmt|limit|bal(?:ance)?)\b[^0-9₹]{0,12}?""" + STATEMENT_AMOUNT
+    )
+    /** "Total amount due: NIL" / "no payment due": a bill with nothing to pay. */
+    private val nilDuePattern = Regex(
+        """(?i)(?:total (?:amount |amt\.? )?(?:due|payable)|amount due|outstanding)\W{0,5}(?:nil|zero)\b|no (?:payment|amount|dues?) (?:is )?(?:due|payable)"""
+    )
+
+    private fun isCreditCard(message: String): Boolean =
+        !debitCardPattern.containsMatchIn(message) && (
+                explicitCreditCardPattern.containsMatchIn(message) ||
+                        creditCardPattern.containsMatchIn(message) ||
+                        (cardPattern.containsMatchIn(message) &&
+                                Regex("""(?i)\bspent\b""").containsMatchIn(message) &&
+                                !Regex("""(?i)\b(a/?c|account)\b""").containsMatchIn(message)))
+                || explicitCreditCardPattern.containsMatchIn(message)
+
+    /** "Avl Lmt: Rs 1,23,456" in a credit card alert → (masked card, available limit). */
+    fun parseAvailableLimit(body: String): Pair<String?, Long>? {
+        val message = body.trim().replace(Regex("""\s+"""), " ")
+        if (otpPattern.containsMatchIn(message) || !isCreditCard(message)) return null
+        val available = amountOf(availableLimitPattern.find(message)) ?: return null
+        val hint = maskedAccountPattern.find(message)?.let { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } }
+        return hint?.takeLast(4) to available
+    }
+
     private fun amountOf(match: MatchResult?): Long? =
         match?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.let(::toMinor)
 
@@ -710,9 +742,11 @@ object SmsParser {
         val reminderTotal = if (statementTotal == null && isCard && due != null && !transactionDonePattern.containsMatchIn(message)) {
             reminderAmountPattern.find(message)?.groupValues?.get(1)?.let(::toMinor)
         } else null
-        val total = statementTotal ?: reminderTotal ?: return null
-        if (total <= 0) return null
-        if (!statementPattern.containsMatchIn(message) && !isCard) return null
+        val isStatementAlert = statementPattern.containsMatchIn(message)
+        val nil = statementTotal == null && reminderTotal == null && isStatementAlert && nilDuePattern.containsMatchIn(message)
+        val total = statementTotal ?: reminderTotal ?: if (nil) 0L else return null
+        if (total < 0 || (total == 0L && !isStatementAlert)) return null
+        if (!isStatementAlert && !isCard) return null
         val hint = maskedAccountPattern.find(message)?.let { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } }
         val statementDate = statementDateKeyword.findAll(message)
             .firstNotNullOfOrNull { dateNear(message.substring(it.range.last + 1), receivedOn.minusMonths(1)) }
@@ -723,7 +757,16 @@ object SmsParser {
             minDueMinor = amountOf(minDuePattern.find(message)),
             dueDate = due,
             statementDate = statementDate,
-            isReminder = statementTotal == null && !statementPattern.containsMatchIn(message)
+            isReminder = statementTotal == null && !nil && !isStatementAlert,
+            isStatementAlert = isStatementAlert,
+            periodStart = periodStartKeyword.findAll(message)
+                .firstNotNullOfOrNull { dateNear(message.substring(it.range.last + 1), receivedOn.minusMonths(2)) }
+                ?.takeIf { d -> statementDate == null || d.isBefore(statementDate) },
+            periodEnd = periodEndKeyword.findAll(message)
+                .firstNotNullOfOrNull { dateNear(message.substring(it.range.last + 1), receivedOn.minusMonths(1)) }
+                ?.takeIf { d -> due == null || d.isBefore(due) },
+            creditLimitMinor = amountOf(creditLimitPattern.find(message)),
+            availableLimitMinor = amountOf(availableLimitPattern.find(message))
         )
     }
 

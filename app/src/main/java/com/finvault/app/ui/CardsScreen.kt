@@ -120,6 +120,13 @@ fun CardsScreen(
                 transactions.filter { it.fromAccountId == card.accountId && it.occurredAt > since && it.type != "ADJUSTMENT" }
                     .sortedByDescending { it.occurredAt }
             }
+            val billCharges = remember(transactions, card.accountId, h?.billFromMillis, h?.billToMillis) {
+                val from = h?.billFromMillis
+                val to = h?.billToMillis
+                if (from == null || to == null) emptyList()
+                else transactions.filter { it.fromAccountId == card.accountId && it.occurredAt > from && it.occurredAt <= to && it.type != "ADJUSTMENT" }
+                    .sortedByDescending { it.occurredAt }
+            }
             val payments = remember(transactions, h) {
                 transactions.filter { it.id in (h?.countedPaymentIds ?: emptySet()) }.sortedByDescending { it.occurredAt }
             }
@@ -132,30 +139,42 @@ fun CardsScreen(
                     Column(Modifier.weight(1f)) {
                         Text(card.name, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            h?.statement?.let { st ->
-                                val left = (st.totalDueMinor - h.paidSinceStatementMinor).coerceAtLeast(0)
-                                (when (st.source) {
-                                    "Manual" -> "Set by you ${money(st.totalDueMinor)}"
-                                    "Estimated" -> "Est. bill ${money(st.totalDueMinor)}"
-                                    else -> "Bill ${money(st.totalDueMinor)}"
-                                }) + (h.billingDay?.let { " · bills on ${ordinal(it)}" } ?: "") +
-                                        (if (left == 0L) " · paid" else st.dueDateMillis?.let { " · due ${shortDate(it)}" } ?: "")
-                            } ?: "No bill seen yet",
+                            billLine(h),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2, overflow = TextOverflow.Ellipsis
                         )
+                        h?.creditLimitMinor?.let { limit ->
+                            val used = limit - (h.availableLimitMinor ?: (limit - h.billDueMinor - h.unbilledMinor))
+                            Text(
+                                "${money(used.coerceAtLeast(0))} used of ${money(limit)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("Bill due", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            statusLabel(h),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when (h?.billStatus) {
+                                "PAID" -> FvColors.Income
+                                "OVERDUE" -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
                         Text(
                             money(h?.billDueMinor ?: 0),
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold
                         )
+                        h?.minDueRemainingMinor?.takeIf { it > 0 && it < h.billDueMinor }?.let {
+                            Text("Min ${money(it)}", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Text(
                             "${money(h?.unbilledMinor ?: card.balanceMinor)} after bill" +
-                                    (h?.newSinceMillis?.takeIf { it > 0 }?.let { " (since ${shortDate(it)})" } ?: ""),
+                                    (h?.nextBillMillis?.let { " · next bill ${shortDate(it)}" }
+                                        ?: h?.newSinceMillis?.takeIf { it > 0 }?.let { " (since ${shortDate(it)})" } ?: ""),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -175,6 +194,23 @@ fun CardsScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    if (billCharges.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        SectionHeader("On this bill", trailing = billCharges.size.toString())
+                        billCharges.forEach { t ->
+                            val counted = t.id !in (h?.excludedIds ?: emptySet())
+                            DueRow(
+                                item = t,
+                                counted = counted,
+                                onToggle = {
+                                    if (counted) excluding = card.accountId to t
+                                    else onSetChargeDue(card.accountId, t.id, true, false)
+                                },
+                                onOpen = { onTransactionClick(t) }
+                            )
+                        }
+                    }
 
                     Spacer(Modifier.height(12.dp))
                     SectionHeader("Spent after bill", trailing = charges.size.toString())
@@ -303,6 +339,36 @@ fun CardsScreen(
                 }) { Text(if (health[card.accountId]?.billingDay != null) "Clear" else "Cancel") }
             }
         )
+    }
+}
+
+/** "Bill ₹12,000 of 15 Nov · due 5 Dec · SMS+Email". */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
+private fun billLine(h: AccountHealth?): String {
+    val st = h?.statement ?: return "No bill seen yet" + (h?.newSinceMillis?.let { " · spends since ${shortDate(it)}" } ?: "")
+    val label = when (st.source) {
+        "Manual" -> "Set by you ${money(st.totalDueMinor)}"
+        "Estimated" -> "Est. bill ${money(st.totalDueMinor)}"
+        else -> "Bill ${money(st.totalDueMinor)}"
+    }
+    val billDate = h.billToMillis?.let { " of ${shortDate(it)}" } ?: ""
+    val due = h.dueDateMillis?.let { " · due ${shortDate(it)}" } ?: ""
+    val source = st.source.takeUnless { it == "Manual" || it == "Estimated" }?.let { " · $it" } ?: ""
+    return label + billDate + due + source
+}
+
+private fun statusLabel(h: AccountHealth?): String {
+    val due = h?.dueDateMillis
+    return when (h?.billStatus) {
+        "PAID" -> "Paid"
+        "OVERDUE" -> "Overdue"
+        "MIN_PAID" -> "Min paid"
+        "UNPAID" -> due?.let {
+            val days = ((it - System.currentTimeMillis()) / (24L * 60 * 60 * 1000)).toInt()
+            if (days <= 0) "Due today" else "Due in $days d"
+        } ?: "Bill due"
+        else -> "Bill due"
     }
 }
 

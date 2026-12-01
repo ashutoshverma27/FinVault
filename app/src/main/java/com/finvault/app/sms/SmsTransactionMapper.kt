@@ -219,6 +219,9 @@ object SmsTransactionMapper {
         return bankName(sender)
     }
 
+    /** [name] is a bank / card issuer we know (not a fallback built from an unknown sender). */
+    fun isBankName(name: String): Boolean = name in bankNames.values || name in bodyBankNames.values
+
     fun bankName(sender: String): String {
         knownBank(sender)?.let { return it }
         if (sender.startsWith("EMAIL:")) {

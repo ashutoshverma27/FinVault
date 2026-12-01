@@ -723,47 +723,107 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         autoPostPendingSms()
     }
 
-    /** Stores a card statement alert. Returns true if it was one. */
-    suspend fun captureStatement(sender: String, body: String, receivedAt: Long): Boolean {
-        if (SmsTransactionMapper.knownBank(sender) == null) return false
+    /**
+     * Stores the card facts in an alert: the bill (total / min due, due date, period, limit)
+     * and the available limit printed in card spend alerts. Returns true if it was a bill.
+     * [isTransaction]: the alert is also a payment / spend; then only an explicit
+     * "statement generated" or a due date makes it a bill (not every "outstanding ₹X").
+     */
+    suspend fun captureStatement(sender: String, body: String, receivedAt: Long, isTransaction: Boolean = false): Boolean {
+        val bank = SmsTransactionMapper.knownBank(sender)
+            ?: SmsTransactionMapper.bankFor(sender, body)
+                .takeIf { SmsTransactionMapper.isBankName(it) && !SmsIngestion.isPersonalNumber(sender) }
+            ?: return false
         val zone = java.time.ZoneId.systemDefault()
         val receivedOn = java.time.Instant.ofEpochMilli(receivedAt).atZone(zone).toLocalDate()
+        SmsParser.parseAvailableLimit(body)?.let { (hint, available) ->
+            cardAccountFor(bank, hint)?.let { id ->
+                database.cardDao().insertIfMissing(CardEntity(id))
+                database.cardDao().updateAvailable(id, available, receivedAt)
+            }
+        }
         val parsed = SmsParser.parseStatement(body, receivedOn) ?: return false
-        val bank = SmsTransactionMapper.bankFor(sender, body)
-        val key = bank.lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
-        // No card number in the message: it's this bank's card when the user has only one.
-        var accountId = parsed.cardHint?.let { "card_${key}_$it" }
-            ?: database.accountDao().getOwnSmsAccounts().filter { it.id.startsWith("card_${key}_") }
-                .singleOrNull()?.id
-            ?: CREDIT_CARD
-        database.merchantRuleDao().get("acct:$accountId")?.takeIf { it.kind == MerchantRuleEntity.ACCOUNT_ALIAS }
-            ?.let { accountId = it.targetId }
-        if (accountId.startsWith("card_")) {
+        if (isTransaction && !parsed.isStatementAlert && parsed.dueDate == null) return false
+        val accountId = cardAccountFor(bank, parsed.cardHint) ?: CREDIT_CARD
+        if (parsed.cardHint != null && accountId.startsWith("card_")) {
             database.accountDao().insertAccounts(listOf(AccountEntity(accountId, "$bank Card ••${parsed.cardHint}", "LIABILITY")))
         }
-        val due = parsed.dueDate?.atTime(23, 59)?.atZone(zone)?.toInstant()?.toEpochMilli()
-        val period = parsed.dueDate?.toString()
-            ?: java.time.YearMonth.from(java.time.Instant.ofEpochMilli(receivedAt).atZone(zone)).toString()
-        val id = "$accountId|$period"
-        val existing = database.reconciliationDao().getStatement(id)
-        // A reminder for a bill already captured from its statement adds nothing.
-        if (parsed.isReminder && existing != null) return true
-        // Bill date: printed in the message, else when the statement alert came. A reminder
-        // only knows the due date; bills fall due about 20 days after the bill date.
-        val billedAt = parsed.statementDate?.atTime(23, 59)?.atZone(zone)?.toInstant()?.toEpochMilli()
-            ?: if (parsed.isReminder && due != null) due - 20L * 24 * 60 * 60 * 1000 else receivedAt
-        database.reconciliationDao().upsertStatement(
-            CardStatementEntity(
-                id = id,
-                cardAccountId = accountId,
-                totalDueMinor = parsed.totalDueMinor,
-                minDueMinor = parsed.minDueMinor ?: existing?.minDueMinor,
-                dueDateMillis = due ?: existing?.dueDateMillis,
-                statementAtMillis = billedAt,
-                source = if (sender.startsWith("EMAIL:")) "Email" else "SMS"
+        val dao = database.cardDao()
+        if (accountId.startsWith("card_")) dao.insertIfMissing(CardEntity(accountId))
+        val card = dao.get(accountId)
+        fun endOf(d: java.time.LocalDate) = CardDueCalculator.endOf(d, zone)
+        val due = parsed.dueDate?.let(::endOf)
+        val gap = (card?.dueGapDays ?: CardDueCalculator.DEFAULT_DUE_GAP_DAYS).toLong()
+        // Bill date: printed (period end / statement date), else from the due date, else arrival.
+        val printed = (parsed.periodEnd ?: parsed.statementDate)?.let(::endOf)
+        val billedAt = printed
+            ?: if (parsed.isReminder && parsed.dueDate != null) endOf(parsed.dueDate.minusDays(gap)) else receivedAt
+        val recon = database.reconciliationDao()
+        // One row per card per billing cycle: the SMS and the email of one bill, and its
+        // reminders, merge into the same row whatever each of them happened to print.
+        val day = 24L * 60 * 60 * 1000
+        val existing = recon.statementsFor(accountId).filter { it.source != "Manual" }.firstOrNull { st ->
+            (due != null && st.dueDateMillis != null && kotlin.math.abs(st.dueDateMillis - due) < 2 * day) ||
+                    kotlin.math.abs(st.statementAtMillis - billedAt) <= 10 * day
+        }
+        val channel = if (sender.startsWith("EMAIL:")) "Email" else "SMS"
+        val statementWins = existing == null || (existing.isReminder && !parsed.isReminder) ||
+                (existing.isReminder == parsed.isReminder && receivedAt >= (existing.receivedAt ?: 0L))
+        val merged = CardStatementEntity(
+            id = existing?.id ?: "$accountId|${java.time.YearMonth.from(java.time.Instant.ofEpochMilli(billedAt).atZone(zone))}",
+            cardAccountId = accountId,
+            totalDueMinor = if (statementWins) parsed.totalDueMinor else existing!!.totalDueMinor,
+            minDueMinor = (if (statementWins) parsed.minDueMinor else null) ?: existing?.minDueMinor ?: parsed.minDueMinor,
+            dueDateMillis = existing?.dueDateMillis ?: due,
+            statementAtMillis = when {
+                printed != null -> printed
+                existing != null -> existing.statementAtMillis
+                else -> billedAt
+            },
+            source = listOfNotNull(existing?.source, channel).flatMap { it.split('+') }.distinct().sorted()
+                .joinToString("+").ifEmpty { channel },
+            periodStartMillis = existing?.periodStartMillis ?: parsed.periodStart?.atStartOfDay(zone)?.toInstant()?.toEpochMilli(),
+            periodEndMillis = existing?.periodEndMillis ?: parsed.periodEnd?.let(::endOf),
+            creditLimitMinor = parsed.creditLimitMinor ?: existing?.creditLimitMinor,
+            isReminder = (existing?.isReminder ?: true) && parsed.isReminder,
+            datePrinted = printed != null || existing?.datePrinted == true,
+            receivedAt = maxOf(receivedAt, existing?.receivedAt ?: 0L)
+        )
+        recon.upsertStatement(merged)
+        if (card != null) learnCardFacts(card, merged, parsed.availableLimitMinor, receivedAt)
+        return true
+    }
+
+    /** The card account for [bank] + masked [hint]; no hint → that bank's only card. */
+    private suspend fun cardAccountFor(bank: String, hint: String?): String? {
+        val key = bank.lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+        val id = hint?.let { "card_${key}_$it" }
+            ?: database.accountDao().getOwnSmsAccounts().filter { it.id.startsWith("card_${key}_") }.singleOrNull()?.id
+            ?: return null
+        return database.merchantRuleDao().get("acct:$id")?.takeIf { it.kind == MerchantRuleEntity.ACCOUNT_ALIAS }?.targetId ?: id
+    }
+
+    /** Billing day (unless the user set it), bill → due gap and credit limit, learned from bills. */
+    private suspend fun learnCardFacts(card: CardEntity, bill: CardStatementEntity, available: Long?, receivedAt: Long) {
+        val zone = java.time.ZoneId.systemDefault()
+        val day = 24L * 60 * 60 * 1000
+        val recent = database.reconciliationDao().statementsFor(card.accountId)
+            .filter { it.source != "Manual" && !it.isReminder }.take(6)
+        val gaps = recent.mapNotNull { st -> st.dueDateMillis?.let { ((it - st.statementAtMillis) / day).toInt() }?.takeIf { it in 10..30 } }
+            .sorted()
+        val billDay = (bill.periodEndMillis ?: bill.statementAtMillis.takeIf { !bill.isReminder })
+            ?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).dayOfMonth }
+        val newest = bill.receivedAt == null || recent.all { (it.receivedAt ?: 0L) <= bill.receivedAt }
+        database.cardDao().upsert(
+            card.copy(
+                billingDay = if (card.billingDaySource == CardEntity.MANUAL || billDay == null || !newest) card.billingDay else billDay,
+                dueGapDays = gaps.getOrNull(gaps.size / 2) ?: card.dueGapDays,
+                creditLimitMinor = bill.creditLimitMinor ?: card.creditLimitMinor,
+                availableLimitMinor = if (available != null && (card.availableAt ?: 0L) < receivedAt) available else card.availableLimitMinor,
+                availableAt = if (available != null && (card.availableAt ?: 0L) < receivedAt) receivedAt else card.availableAt,
+                updatedAt = System.currentTimeMillis()
             )
         )
-        return true
     }
 
     /**
@@ -786,6 +846,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         val rules = database.merchantRuleDao()
         val notDue = rules.getAll(MerchantRuleEntity.NOT_DUE)
         val notDueMerchants = rules.getAll(MerchantRuleEntity.NOT_DUE_MERCHANT)
+        val cards = database.cardDao().getAll().associateBy { it.accountId }
         suspend fun excludedCharges(cardId: String, since: Long): List<FinancialTransactionEntity> {
             val merchants = notDueMerchants.filter { it.targetId == cardId }
                 .map { it.merchantKey.removePrefix("duemerchant:$cardId:") }.toSet()
@@ -797,83 +858,58 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         ownAccounts.forEach { account ->
             val ledgerNow = database.accountDao().getBalance(account.id)
             if (account.accountType == "LIABILITY") {
-                val latest = recon.latestStatement(account.id)
-                // Cards bill monthly on a fixed day. Use the day the user set, else the day the
-                // last statement alert came, so an old statement never makes months of spends "due".
                 val zone = java.time.ZoneId.systemDefault()
-                val billingDay = rules.get("billday:${account.id}")?.targetId?.toIntOrNull()
-                    ?: latest?.takeIf { it.source != "Manual" && it.source != "Estimated" }?.let {
-                        java.time.Instant.ofEpochMilli(it.statementAtMillis).atZone(zone).dayOfMonth
-                    }
-                val cycle = billingDay?.let(::billingCycle)
-                // Days from bill to due date: from the last real statement, else the usual 20.
-                val dueGapDays = latest?.dueDateMillis?.let { due ->
-                    ((due - latest.statementAtMillis) / (24L * 60 * 60 * 1000)).takeIf { it in 10..30 }
-                } ?: 20L
-                val statement = when {
-                    cycle == null -> latest
-                    latest != null && latest.statementAtMillis >= cycle.second - 24L * 60 * 60 * 1000 -> latest
-                    else -> {
-                        val (prevStart, start) = cycle
-                        val billedExcluded = excludedCharges(account.id, prevStart).filter { it.occurredAt <= start }
-                        val billed = recon.chargedSince(account.id, prevStart) - recon.chargedSince(account.id, start) -
-                                billedExcluded.sumOf { it.amountMinor }
-                        CardStatementEntity(
-                            id = "${account.id}|estimated", cardAccountId = account.id,
-                            totalDueMinor = billed.coerceAtLeast(0), minDueMinor = null,
-                            dueDateMillis = start - 1 + dueGapDays * 24L * 60 * 60 * 1000,
-                            statementAtMillis = start, source = "Estimated"
-                        )
-                    }
-                }
-                if (statement == null) {
-                    // No statement seen: only spends since the last bill payment are owed
-                    // (older history was settled). No payment on record → last 30 days.
-                    val monthAgo = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
-                    // Bills are paid every month, so never look back more than one cycle.
-                    val since = listOfNotNull(
-                        recon.lastPaymentAt(account.id),
-                        unnamedPayments(monthAgo - 30L * 24 * 60 * 60 * 1000, null).takeIf { cardCount <= 1 }?.maxOfOrNull { it.occurredAt },
-                        monthAgo
-                    ).max()
-                    val excluded = excludedCharges(account.id, since)
-                    val charged = recon.chargedSince(account.id, since) - excluded.sumOf { it.amountMinor }
-                    val unbilled = (charged - recon.paidInto(account.id, since)).coerceAtLeast(0)
-                    result[account.id] = AccountHealth(
-                        accountId = account.id,
-                        dueNowMinor = unbilled,
-                        unbilledMinor = unbilled,
-                        newChargesMinor = charged,
-                        newSinceMillis = since,
+                val now = System.currentTimeMillis()
+                val card = cards[account.id] ?: CardEntity(account.id).also { database.cardDao().insertIfMissing(it) }
+                // Two cycles back is enough: the current bill's charges and what came after.
+                val from = now - 75L * 24 * 60 * 60 * 1000
+                val moves = recon.movesOn(account.id, from)
+                val statements = recon.statementsFor(account.id)
+                val latestBill = statements.firstOrNull { it.source != "Manual" }?.totalDueMinor
+                val unnamed = unnamedPayments(from, latestBill)
+                val excluded = excludedCharges(account.id, from)
+                fun List<FinancialTransactionEntity>.moves() = map { CardMove(it.id, it.amountMinor, it.occurredAt) }
+                val due = CardDueCalculator.compute(
+                    CardDueInput(
+                        card = card,
+                        statements = statements,
+                        charges = moves.filter { it.fromAccountId == account.id }.moves(),
+                        credits = moves.filter { it.toAccountId == account.id && it.type == "REFUND" }.moves(),
+                        payments = (moves.filter { it.toAccountId == account.id && it.type == "TRANSFER" } + unnamed).moves(),
                         excludedIds = excluded.map { it.id }.toSet(),
-                        countedPaymentIds = recon.paymentsInto(account.id, since).map { it.id }.toSet()
+                        lastPaymentAt = listOfNotNull(
+                            recon.lastPaymentAt(account.id),
+                            unnamed.takeIf { cardCount <= 1 }?.maxOfOrNull { it.occurredAt }
+                        ).maxOrNull(),
+                        now = now,
+                        zone = zone
                     )
-                    return@forEach
-                }
-                // New spends start right after the billing date, not when the statement alert arrived.
-                val since = if (cycle != null && statement.source != "Manual") cycle.second else statement.statementAtMillis
-                // Card balance (amount owed) is credit − debit; netDebitSince is debit − credit.
-                val expectedNow = statement.totalDueMinor - recon.netDebitSince(account.id, since)
-                val unnamed = unnamedPayments(since, statement.totalDueMinor)
-                val paid = recon.paidInto(account.id, since) + unnamed.sumOf { it.amountMinor }
-                val excluded = excludedCharges(account.id, since)
-                val charged = recon.chargedSince(account.id, since) - excluded.sumOf { it.amountMinor }
+                )
+                val statement = due.statement
                 result[account.id] = AccountHealth(
                     accountId = account.id,
-                    reportedMinor = statement.totalDueMinor,
-                    reportedAt = statement.statementAtMillis,
-                    differenceMinor = ledgerNow - expectedNow,
+                    reportedMinor = statement?.totalDueMinor,
+                    reportedAt = statement?.statementAtMillis,
+                    // Card balance (amount owed) is credit − debit; netDebitSince is debit − credit.
+                    differenceMinor = statement?.let { ledgerNow - (it.totalDueMinor - recon.netDebitSince(account.id, due.sinceMillis)) },
                     statement = statement,
-                    paidSinceStatementMinor = paid,
-                    dueNowMinor = (statement.totalDueMinor - paid + charged).coerceAtLeast(0),
-                    billDueMinor = (statement.totalDueMinor - paid).coerceAtLeast(0),
-                    // Paying more than the bill reduces what goes on the next one.
-                    unbilledMinor = (charged - (paid - statement.totalDueMinor).coerceAtLeast(0)).coerceAtLeast(0),
-                    newChargesMinor = charged,
-                    newSinceMillis = since,
+                    paidSinceStatementMinor = due.paidMinor,
+                    dueNowMinor = due.billDueMinor + due.unbilledMinor,
+                    billDueMinor = due.billDueMinor,
+                    unbilledMinor = due.unbilledMinor,
+                    newChargesMinor = due.unbilledChargesMinor,
+                    newSinceMillis = due.sinceMillis,
                     excludedIds = excluded.map { it.id }.toSet(),
-                    countedPaymentIds = (recon.paymentsInto(account.id, since) + unnamed).map { it.id }.toSet(),
-                    billingDay = billingDay
+                    countedPaymentIds = due.countedPaymentIds,
+                    billingDay = due.billingDay,
+                    minDueRemainingMinor = due.minDueRemainingMinor,
+                    billStatus = due.status,
+                    dueDateMillis = due.dueDateMillis,
+                    billFromMillis = due.billFromMillis,
+                    billToMillis = due.billToMillis,
+                    nextBillMillis = due.nextBillMillis,
+                    creditLimitMinor = card.creditLimitMinor,
+                    availableLimitMinor = due.availableLimitMinor
                 )
             } else {
                 val suffix = account.id.substringAfterLast('_')
@@ -924,23 +960,14 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         )
     }
 
-    /** Day of month (1–31) the card's statement is generated; null clears it. */
+    /** Day of month (1–31) the card's bill is generated, set by the user; null goes back to detecting it. */
     suspend fun setBillingDay(cardId: String, day: Int?) = withContext(Dispatchers.IO) {
-        val rules = database.merchantRuleDao()
-        if (day == null) rules.delete("billday:$cardId")
-        else rules.upsert(MerchantRuleEntity("billday:$cardId", MerchantRuleEntity.BILL_DAY, day.coerceIn(1, 31).toString()))
-    }
-
-    /** (previous cycle start, current cycle start): each cycle starts the day after a billing date. */
-    private fun billingCycle(day: Int): Pair<Long, Long> {
-        val zone = java.time.ZoneId.systemDefault()
-        val today = java.time.LocalDate.now(zone)
-        fun billDate(month: java.time.YearMonth) = month.atDay(minOf(day, month.lengthOfMonth()))
-        val thisMonth = java.time.YearMonth.from(today)
-        val last = billDate(thisMonth).takeIf { today.isAfter(it) } ?: billDate(thisMonth.minusMonths(1))
-        val previous = billDate(java.time.YearMonth.from(last).minusMonths(1))
-        fun startAfter(d: java.time.LocalDate) = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        return startAfter(previous) to startAfter(last)
+        val dao = database.cardDao()
+        val card = dao.get(cardId) ?: CardEntity(cardId)
+        dao.upsert(
+            if (day == null) card.copy(billingDay = null, billingDaySource = CardEntity.DETECTED, updatedAt = System.currentTimeMillis())
+            else card.copy(billingDay = day.coerceIn(1, 31), billingDaySource = CardEntity.MANUAL, updatedAt = System.currentTimeMillis())
+        )
     }
 
     /** "Match bank": correct the app balance by the unexplained difference (an adjustment, not income/spending). */

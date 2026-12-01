@@ -49,4 +49,20 @@ class EmailTextTest {
         assertEquals("2397", parsed.accountHint)
         assertEquals(text, "544462711967", parsed.referenceId)
     }
+
+    @Test
+    fun statementEmail_keepsTotalsNextToOfferText() {
+        val html = """
+            <html><body><p>Your Axis Bank Credit Card XX5678 statement is ready. Download your statement and enjoy exclusive offers. Total Amount Due: 15,230.00</p>
+            <p>Minimum Amount Due: 762.00</p>
+            <p>Payment Due Date: 08 Dec 2026</p>
+            <p>Unsubscribe | Privacy</p></body></html>
+        """.trimIndent()
+        val text = EmailText.clean("Your Axis Bank Credit Card statement", EmailText.htmlToText(html))
+        val bill = SmsParser.parseStatement(text, java.time.LocalDate.of(2026, 11, 18))
+        assertNotNull(text, bill)
+        assertEquals(1_523_000L, bill!!.totalDueMinor)
+        assertEquals(76_200L, bill.minDueMinor)
+        assertEquals(java.time.LocalDate.of(2026, 12, 8), bill.dueDate)
+    }
 }

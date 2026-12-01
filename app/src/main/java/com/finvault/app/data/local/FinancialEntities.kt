@@ -116,7 +116,7 @@ data class MerchantRuleEntity(
         const val NOT_DUE = "NOT_DUE"
         /** [merchantKey] = "duemerchant:<card>:<merchant key>": never count this merchant in that card's due. */
         const val NOT_DUE_MERCHANT = "NOT_DUE_MERCHANT"
-        /** [merchantKey] = "billday:<card>": [targetId] = day of month the card's statement is generated. */
+        /** Legacy (DB ≤ 6): billing day; moved to [CardEntity.billingDay] by MIGRATION_6_7. */
         const val BILL_DAY = "BILL_DAY"
     }
 }
@@ -197,8 +197,38 @@ data class CardStatementEntity(
     val minDueMinor: Long?,
     val dueDateMillis: Long?,
     val statementAtMillis: Long,
-    val source: String
+    val source: String,
+    /** Billing period printed on the bill ("01 Nov – 30 Nov"), end of day. */
+    val periodStartMillis: Long? = null,
+    val periodEndMillis: Long? = null,
+    val creditLimitMinor: Long? = null,
+    /** Only a "bill of ₹X is due on …" reminder has been seen for this bill so far. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val isReminder: Boolean = false,
+    /** [statementAtMillis] was printed in the message (not derived from when it arrived). */
+    @androidx.room.ColumnInfo(defaultValue = "0") val datePrinted: Boolean = false,
+    val receivedAt: Long? = null
 )
+
+/** Per-card settings and facts learned from SMS / email. One row per `card_` account. */
+@Entity(tableName = "cards")
+data class CardEntity(
+    @PrimaryKey val accountId: String,
+    /** Day of month (1–31) the bill is generated. */
+    val billingDay: Int? = null,
+    /** DETECTED from bills, or MANUAL (set by the user; never overwritten by detection). */
+    val billingDaySource: String = DETECTED,
+    /** Usual days from bill date to due date, learned from bills. */
+    val dueGapDays: Int? = null,
+    val creditLimitMinor: Long? = null,
+    val availableLimitMinor: Long? = null,
+    val availableAt: Long? = null,
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val DETECTED = "DETECTED"
+        const val MANUAL = "MANUAL"
+    }
+}
 
 /** How well an account's ledger balance agrees with what the bank / card issuer reported. */
 data class AccountHealth(
@@ -229,7 +259,18 @@ data class AccountHealth(
     /** Cards only: unpaid part of the current bill (what's due by the due date). */
     val billDueMinor: Long = 0,
     /** Cards only: spends after the billing date, net of any overpayment; goes on the next bill. */
-    val unbilledMinor: Long = 0
+    val unbilledMinor: Long = 0,
+    /** Cards only: minimum due still to pay on the current bill. */
+    val minDueRemainingMinor: Long? = null,
+    /** Cards only: PAID, UNPAID, MIN_PAID, OVERDUE or NO_BILL_YET. */
+    val billStatus: String? = null,
+    val dueDateMillis: Long? = null,
+    /** Cards only: charges on the current bill are those in (billFromMillis, billToMillis]. */
+    val billFromMillis: Long? = null,
+    val billToMillis: Long? = null,
+    val nextBillMillis: Long? = null,
+    val creditLimitMinor: Long? = null,
+    val availableLimitMinor: Long? = null
 )
 
 /** A transaction joined with the display names of its accounts. */

@@ -93,6 +93,20 @@ interface ReconciliationDao {
     @Query("SELECT * FROM card_statements WHERE cardAccountId = :accountId ORDER BY statementAtMillis DESC LIMIT 1")
     suspend fun latestStatement(accountId: String): CardStatementEntity?
 
+    /** All bills of a card, newest first. */
+    @Query("SELECT * FROM card_statements WHERE cardAccountId = :accountId ORDER BY statementAtMillis DESC")
+    suspend fun statementsFor(accountId: String): List<CardStatementEntity>
+
+    /** Every non-adjustment movement on a card (charges, refunds, payments) after [afterMillis]. */
+    @Query(
+        """
+        SELECT * FROM financial_transactions
+        WHERE (fromAccountId = :accountId OR toAccountId = :accountId)
+          AND type != 'ADJUSTMENT' AND occurredAt > :afterMillis
+        """
+    )
+    suspend fun movesOn(accountId: String, afterMillis: Long): List<FinancialTransactionEntity>
+
     /** Recent SMS / email transactions on an account (newest first), to find the latest reported balance. */
     @Query(
         """
@@ -167,6 +181,31 @@ interface HoldingDao {
 
     @Query("UPDATE holdings SET price = :price, priceDate = :priceDate, name = :name, updatedAt = :now WHERE id = :id")
     suspend fun updatePrice(id: String, price: Double, priceDate: String, name: String, now: Long = System.currentTimeMillis()): Int
+}
+
+@Dao
+interface CardDao {
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(card: CardEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfMissing(card: CardEntity)
+
+    @Query("SELECT * FROM cards WHERE accountId = :accountId")
+    suspend fun get(accountId: String): CardEntity?
+
+    @Query("SELECT * FROM cards")
+    suspend fun getAll(): List<CardEntity>
+
+    /** Newer "available limit" from a card alert; older alerts (inbox back-scan) never overwrite it. */
+    @Query(
+        """
+        UPDATE cards SET availableLimitMinor = :availableMinor, availableAt = :at, updatedAt = :at
+        WHERE accountId = :accountId AND (availableAt IS NULL OR availableAt < :at)
+        """
+    )
+    suspend fun updateAvailable(accountId: String, availableMinor: Long, at: Long)
 }
 
 @Dao

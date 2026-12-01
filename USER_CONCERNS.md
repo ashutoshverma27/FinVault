@@ -39,6 +39,22 @@ under the right section, with the enforcing code location. Update existing lines
 - Cards tab shows **Bill due** (unpaid part of the current bill, with due date) and **Spent after
   bill** (goes on the next bill) **separately** — never only a combined total. Overpaying the bill
   reduces "spent after bill". — `AccountHealth.billDueMinor` / `unbilledMinor`, `CardsScreen`
+- Due maths lives in one pure, unit-tested place. Charges up to the end of the bill date (or the printed
+  period end) are on the bill; later ones are "spent after bill". Payments after the bill date pay the bill
+  first. Refunds reduce spent after bill. Status is PAID / MIN_PAID / UNPAID / OVERDUE.
+  — `CardDueCalculator`, `CardDueCalculatorTest`
+- **One bill per card per billing cycle.** The SMS, the email and the reminders of one bill merge into a
+  single row. A real statement's total beats a reminder's. — `captureStatement` (merge)
+- Bills are checked on **every** message, including ones that are also a payment ("payment received … total
+  due"). An alert that is also a transaction only counts as a bill if it says "statement generated" or has
+  a due date. Banks named only in the body (not the sender) count too, but personal numbers never do.
+  — `SmsImportWorker.ingest`, `GmailSync.process`, `SmsIngestion.storeIncoming`, `captureStatement`
+- Bill emails: sentences with total / minimum due, due date, period or limits are never dropped as noise.
+  — `EmailText.billFact`
+- A billing day the user sets (MANUAL) is never overwritten by detection. Otherwise it is learned from the
+  latest bill, and the bill → due gap from the median of recent bills. — `CardEntity`, `learnCardFacts`
+- Credit limit comes from bills, available limit from card spend alerts ("Avl Lmt"); an older alert never
+  overwrites a newer limit. — `SmsParser.parseAvailableLimit`, `CardDao.updateAvailable`
 - Parser changes affecting statements: bump `CURRENT_SCAN_VERSION` (SMS) and `SYNC_VERSION`
   (Gmail) so history is re-scanned.
 

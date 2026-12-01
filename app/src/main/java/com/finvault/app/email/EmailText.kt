@@ -13,6 +13,11 @@ object EmailText {
         """(?i)(otp|one time password|never share|do not share|password|pin\b|offer|cashback|apply now|click here|unsubscribe|download|disclaimer|this is a system generated|do not reply|privacy)"""
     )
 
+    /** Bill facts: never dropped as noise, even next to "offer" / "download your statement". */
+    private val billFact = Regex(
+        """(?i)(total (?:amount |amt\.? )?(?:due|payable)|min(?:imum)?\.? (?:amount |amt\.? )?due|amount (?:due|payable)|payment due date|due (?:date|by|on)|statement (?:date|period|balance)|billing (?:period|cycle)|credit limit|available (?:credit )?limit)"""
+    )
+
     private val numericEntity = Regex("""&#(x?)([0-9a-fA-F]+);""")
     private val moneyOrVerb = Regex(
         """(?i)(₹|\bINR\b|\bRs\.?\s*\d|debited|credited|spent|refund|reversed|withdrawn|received|sent|paid)"""
@@ -43,8 +48,8 @@ object EmailText {
             .split('\n', '\r', '|')
             .flatMap { it.replace(Regex("""\s+"""), " ").split(Regex("""(?<=[.!?;])\s+(?=[A-Za-z₹])""")) }
             .map { it.trim() }
-            .filter { it.isNotEmpty() && !noise.containsMatchIn(it) }
-        val hits = sentences.indices.filter { moneyOrVerb.containsMatchIn(sentences[it]) }
+            .filter { it.isNotEmpty() && (billFact.containsMatchIn(it) || !noise.containsMatchIn(it)) }
+        val hits = sentences.indices.filter { moneyOrVerb.containsMatchIn(sentences[it]) || billFact.containsMatchIn(sentences[it]) }
         val keep = if (hits.isEmpty()) sentences.indices.toSet()
         else hits.flatMap { listOf(it - 1, it, it + 1) }.filter { it in sentences.indices }.toSortedSet()
         val text = keep.joinToString(" ") { sentences[it] }

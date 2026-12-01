@@ -97,10 +97,10 @@ object SmsIngestion {
         receivedAt: Long
     ) {
         val database = FinVaultDatabase.getInstance(context)
-        val observation = buildObservation(sender, body, receivedAt) ?: run {
-            com.finvault.app.data.repository.FinVaultRepository(database).captureStatement(sender, body, receivedAt)
-            return
-        }
+        val observation = buildObservation(sender, body, receivedAt)
+        com.finvault.app.data.repository.FinVaultRepository(database)
+            .captureStatement(sender, body, receivedAt, isTransaction = observation != null)
+        if (observation == null) return
         if (insertIfNew(database, observation, body)) {
             com.finvault.app.data.repository.FinVaultRepository(database).autoPostSms(observation)
         }

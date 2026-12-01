@@ -187,10 +187,9 @@ class SmsImportWorker(
                 sender = row.sender,
                 body = row.body,
                 receivedAt = row.date
-            ) ?: run {
-                FinVaultRepository(database).captureStatement(row.sender, row.body, row.date)
-                return@forEach
-            }
+            )
+            FinVaultRepository(database).captureStatement(row.sender, row.body, row.date, isTransaction = observation != null)
+            if (observation == null) return@forEach
 
             if (SmsIngestion.insertIfNew(database, observation, row.body)) {
                 inserted++
@@ -442,7 +441,7 @@ class SmsImportWorker(
         private const val KEY_WATERMARK_ID = "watermark_id"
         private const val KEY_SCAN_VERSION = "scan_version"
 
-        private const val CURRENT_SCAN_VERSION = 5
+        private const val CURRENT_SCAN_VERSION = 6
 
         private const val PAGE_SIZE = 100
         private const val MAX_PAGES_PER_WORKER = 10
