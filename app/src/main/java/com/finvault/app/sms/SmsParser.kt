@@ -37,7 +37,11 @@ data class ParsedStatement(
     val cardHint: String?,
     val totalDueMinor: Long,
     val minDueMinor: Long?,
-    val dueDate: java.time.LocalDate?
+    val dueDate: java.time.LocalDate?,
+    /** Bill (statement) date printed in the message, if any. */
+    val statementDate: java.time.LocalDate? = null,
+    /** A "bill of ₹X is due on …" reminder rather than the statement alert itself. */
+    val isReminder: Boolean = false
 )
 
 /**
@@ -628,30 +632,98 @@ object SmsParser {
         return candidates.filter { it.second != null }.minByOrNull { it.first }?.second
     }
 
+    /** Confirms money already moved ("received", "paid", "debited"), so it isn't a reminder. */
+    private val transactionDonePattern = Regex(
+        """(?i)\b(received|credited|debited|has been paid|was paid|successful(?:ly)?|thank you for (?:your )?payment)\b"""
+    )
+
     private val statementPattern = Regex(
         """(?i)(statement\b.{0,60}(generated|is ready|ready|has been sent|e-?mailed)|e-?statement|bill (?:is |has been )?generated|bill .{0,20}is ready)"""
     )
+    /** "Rs 12,345.00" / "₹12,345", or a bare figure that clearly is money ("12,345.00", "12,345"). */
+    private const val STATEMENT_AMOUNT =
+        """(?:(?:INR|Rs\.?|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)|([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]{1,2})?|[0-9]+\.[0-9]{2})(?![0-9/-]))"""
+
+    // Never inside "Minimum amount due" / "Min. Amt Due".
     private val totalDuePattern = Regex(
-        """(?i)(?:total (?:amount |amt\.? )?due|total outstanding|amount due|amt due|bill amount|statement (?:balance|amount))[^0-9₹]{0,20}?(?:INR|Rs\.?|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
+        """(?i)(?<!min\.\s|min\s|minimum\s)(?:total (?:amount |amt\.? |payment )?(?:due|payable)|total outstanding|total dues?|amount (?:due|payable)|amt\.? (?:due|payable)|bill amount|statement (?:balance|amount)|outstanding (?:amount|balance))\b[^0-9₹]{0,25}?""" + STATEMENT_AMOUNT
     )
     private val minDuePattern = Regex(
-        """(?i)min(?:imum)?\.? (?:amount |amt\.? )?due[^0-9₹]{0,15}?(?:INR|Rs\.?|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
+        """(?i)min(?:imum)?\.? (?:amount |amt\.? |payment )?due\b[^0-9₹]{0,20}?""" + STATEMENT_AMOUNT
     )
-    private val dueDateKeyword = Regex("""(?i)(?:payment )?due (?:date|by|on)|pay by|due dt""")
+    private val dueDateKeyword = Regex(
+        """(?i)(?:payment )?due (?:date|by|on)|pay(?:able)? (?:by|before|on or before)|due dt|is due"""
+    )
+    /** Reminder wording: "Payment of Rs X for your Credit Card XX12 is due on 05-Dec", "Card bill of INR X due by …". */
+    private val reminderAmountPattern = Regex(
+        """(?i)(?:bill|payment|dues?|outstanding)\s*(?:amount\s*)?(?:of|:|is)?\s*(?:INR|Rs\.?|₹)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
+    )
+    private val statementDateKeyword = Regex(
+        """(?i)statement (?:date|dt\.?)|(?:statement|bill) (?:is |has been )?generated on|statement (?:for the )?period.{0,25}?\bto\b|billing (?:date|cycle).{0,25}?\bto\b"""
+    )
+
+    private fun amountOf(match: MatchResult?): Long? =
+        match?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.let(::toMinor)
+
+    private val monthWord = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?"
+    private val dayMonthYear = Regex("""(?i)(?<![0-9])([0-9]{1,2})(?:st|nd|rd|th)?[\s\-/,']*$monthWord(?:[\s\-/,']*([0-9]{4}|[0-9]{2})(?![0-9:]))?""")
+    private val monthDayYear = Regex("""(?i)\b$monthWord\s*([0-9]{1,2})(?:st|nd|rd|th)?(?![0-9])(?:,?\s*([0-9]{4}))?""")
+    private val numericDayMonth = Regex("""(?<![0-9/.-])([0-9]{1,2})[-/.]([0-9]{1,2})(?:[-/.]([0-9]{4}|[0-9]{2}))?(?![0-9/-]|\.[0-9])""")
+    private val moneyBefore = Regex("""(?i)(?:rs\.?|inr|₹)\s*[0-9,]*$""")
+    private val isoDateNear = Regex("""(?<![0-9])([0-9]{4})-([0-9]{2})-([0-9]{2})(?![0-9])""")
+
+    /**
+     * The first date right after a keyword (within a few words), in any form banks use:
+     * "05-12-26", "05/12", "05th Dec 2026", "Dec 05, 2026", "05 Dec". A missing year is
+     * the one that puts the date nearest after [ref] (bills are about the coming weeks).
+     */
+    internal fun dateNear(text: String, ref: java.time.LocalDate): java.time.LocalDate? {
+        val window = text.take(40)
+        fun build(d: Int, m: Int, y: String?): java.time.LocalDate? {
+            if (m !in 1..12 || d !in 1..31) return null
+            if (!y.isNullOrEmpty()) {
+                val year = y.toInt().let { if (it < 100) 2000 + it else it }
+                return runCatching { java.time.LocalDate.of(year, m, d) }.getOrNull()
+            }
+            val guess = runCatching { java.time.LocalDate.of(ref.year, m, d) }.getOrNull() ?: return null
+            return if (guess.isBefore(ref.minusMonths(2))) guess.plusYears(1) else guess
+        }
+        fun month(name: String) = monthNames.indexOf(name.lowercase(Locale.ROOT).take(3)) + 1
+        val found = buildList {
+            isoDateNear.findAll(window).forEach { add(it.range.first to build(it.groupValues[3].toInt(), it.groupValues[2].toInt(), it.groupValues[1])) }
+            dayMonthYear.findAll(window).forEach { add(it.range.first to build(it.groupValues[1].toInt(), month(it.groupValues[2]), it.groupValues[3])) }
+            monthDayYear.findAll(window).forEach { add(it.range.first to build(it.groupValues[2].toInt(), month(it.groupValues[1]), it.groupValues[3])) }
+            numericDayMonth.findAll(window)
+                .filterNot { m -> moneyBefore.containsMatchIn(window.substring(maxOf(0, m.range.first - 6), m.range.first)) }
+                .forEach { add(it.range.first to build(it.groupValues[1].toInt(), it.groupValues[2].toInt(), it.groupValues[3])) }
+        }
+        return found.filter { it.second != null }.minByOrNull { it.first }?.second
+    }
 
     /** Credit card statement alert, or null if this isn't one. */
-    fun parseStatement(body: String): ParsedStatement? {
+    fun parseStatement(body: String, receivedOn: java.time.LocalDate = java.time.LocalDate.now()): ParsedStatement? {
         val message = body.trim().replace(Regex("""\s+"""), " ")
         if (otpPattern.containsMatchIn(message)) return null
-        val total = totalDuePattern.find(message)?.groupValues?.get(1)?.let(::toMinor) ?: return null
-        if (!statementPattern.containsMatchIn(message) && !Regex("""(?i)\bcard\b""").containsMatchIn(message)) return null
-        val due = dueDateKeyword.find(message)?.let { extractDate(message.substring(it.range.last + 1)) }
+        val isCard = Regex("""(?i)\bcard\b""").containsMatchIn(message)
+        val due = dueDateKeyword.findAll(message).firstNotNullOfOrNull { dateNear(message.substring(it.range.last + 1), receivedOn) }
+        val statementTotal = amountOf(totalDuePattern.find(message))
+        val reminderTotal = if (statementTotal == null && isCard && due != null && !transactionDonePattern.containsMatchIn(message)) {
+            reminderAmountPattern.find(message)?.groupValues?.get(1)?.let(::toMinor)
+        } else null
+        val total = statementTotal ?: reminderTotal ?: return null
+        if (total <= 0) return null
+        if (!statementPattern.containsMatchIn(message) && !isCard) return null
         val hint = maskedAccountPattern.find(message)?.let { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } }
+        val statementDate = statementDateKeyword.findAll(message)
+            .firstNotNullOfOrNull { dateNear(message.substring(it.range.last + 1), receivedOn.minusMonths(1)) }
+            ?.takeIf { d -> due == null || d.isBefore(due) }
         return ParsedStatement(
             cardHint = hint?.takeLast(4),
             totalDueMinor = total,
-            minDueMinor = minDuePattern.find(message)?.groupValues?.get(1)?.let(::toMinor),
-            dueDate = due
+            minDueMinor = amountOf(minDuePattern.find(message)),
+            dueDate = due,
+            statementDate = statementDate,
+            isReminder = statementTotal == null && !statementPattern.containsMatchIn(message)
         )
     }
 

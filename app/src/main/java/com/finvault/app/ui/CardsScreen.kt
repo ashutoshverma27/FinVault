@@ -74,14 +74,26 @@ fun CardsScreen(
     ) {
         item {
             FvCard {
-                Text("TOTAL DUE", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(4.dp))
+                Row {
+                    Column(Modifier.weight(1f)) {
+                        Text("BILL DUE", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            money(cards.sumOf { health[it.accountId]?.billDueMinor ?: 0 }),
+                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        Text("SPENT AFTER BILL", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            money(cards.sumOf { health[it.accountId]?.unbilledMinor ?: 0 }),
+                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
                 Text(
-                    money(cards.sumOf { health[it.accountId]?.dueNowMinor ?: it.balanceMinor }),
-                    style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    "Unpaid bill + new spends since the bill (or since your last payment). " +
+                    "Bill due: unpaid part of the latest bill. Spent after bill: goes on the next bill. " +
                             "Tap a card to see and fix what's counted.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -125,23 +137,25 @@ fun CardsScreen(
                                 (when (st.source) {
                                     "Manual" -> "Set by you ${money(st.totalDueMinor)}"
                                     "Estimated" -> "Est. bill ${money(st.totalDueMinor)}"
-                                    else -> "Last bill ${money(st.totalDueMinor)}"
+                                    else -> "Bill ${money(st.totalDueMinor)}"
                                 }) + (h.billingDay?.let { " · bills on ${ordinal(it)}" } ?: "") +
-                                        (st.dueDateMillis?.let { " · due ${shortDate(it)}" } ?: "") +
-                                        if (left == 0L) " · paid" else " · ${money(left)} unpaid"
-                            } ?: "No bill seen · counting since ${if (since > 0) shortDate(since) else "last payment"}",
+                                        (if (left == 0L) " · paid" else st.dueDateMillis?.let { " · due ${shortDate(it)}" } ?: "")
+                            } ?: "No bill seen yet",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2, overflow = TextOverflow.Ellipsis
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
+                        Text("Bill due", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            money(h?.dueNowMinor ?: card.balanceMinor),
+                            money(h?.billDueMinor ?: 0),
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "+${money(h?.newChargesMinor ?: 0)} new",
+                            "${money(h?.unbilledMinor ?: card.balanceMinor)} after bill" +
+                                    (h?.newSinceMillis?.takeIf { it > 0 }?.let { " (since ${shortDate(it)})" } ?: ""),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -163,7 +177,7 @@ fun CardsScreen(
                     )
 
                     Spacer(Modifier.height(12.dp))
-                    SectionHeader("Spends counted", trailing = charges.size.toString())
+                    SectionHeader("Spent after bill", trailing = charges.size.toString())
                     if (charges.isEmpty()) {
                         Text("No new spends.", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))

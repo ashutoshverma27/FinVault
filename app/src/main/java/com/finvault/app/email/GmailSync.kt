@@ -55,7 +55,7 @@ object GmailSync {
 
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_SYNC_VERSION = "sync_version"
-    private const val SYNC_VERSION = 8
+    private const val SYNC_VERSION = 10
     private const val KEY_LAST_SCANNED = "last_scanned"
     private const val KEY_LAST_DETECTED = "last_detected"
     private const val KEY_TOTAL_SCANNED = "total_scanned"

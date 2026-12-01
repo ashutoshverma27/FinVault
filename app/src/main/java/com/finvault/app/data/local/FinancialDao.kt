@@ -87,6 +87,9 @@ interface ReconciliationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertStatement(statement: CardStatementEntity)
 
+    @Query("SELECT * FROM card_statements WHERE id = :id")
+    suspend fun getStatement(id: String): CardStatementEntity?
+
     @Query("SELECT * FROM card_statements WHERE cardAccountId = :accountId ORDER BY statementAtMillis DESC LIMIT 1")
     suspend fun latestStatement(accountId: String): CardStatementEntity?
 

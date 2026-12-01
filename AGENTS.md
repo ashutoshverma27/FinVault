@@ -10,8 +10,11 @@
 - Reuse existing architecture and patterns.
 
 ## Before Making Changes
-- **Read `USER_CONCERNS.md` first.** Every change must keep those rules true; add any new
-  concern the user raises to it (concise, one line).
+- **Read `USER_CONCERNS.md` first.** Every change must keep those rules true.
+- **Mandatory:** whenever the user raises any concern, complaint, correction or expectation
+  (bug report, "it should…", "why does it…"), add it to `USER_CONCERNS.md` in the same task —
+  concise, under the right section, with the code location that enforces it. Never skip this,
+  even for small fixes. Update an existing line instead of duplicating it.
 - Understand the specific feature and its dependencies.
 - Identify only the files relevant to the task.
 - Ask questions only when essential information is missing.

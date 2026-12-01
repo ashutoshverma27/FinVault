@@ -1,7 +1,10 @@
 # User Concerns — read before changing anything
 
 Rules the owner has asked for. Any change to SMS / email detection, dedup or the
-ledger must keep all of these true. Add new concerns here (one line each, newest last).
+ledger must keep all of these true.
+
+**Agents: every concern the user raises must be added here in the same task** — concise,
+under the right section, with the enforcing code location. Update existing lines; don't duplicate.
 
 ## Counting each payment once
 - Same UPI ref / RRN / UTR / transaction ID + same amount = **one transaction**, whatever the
@@ -22,6 +25,22 @@ ledger must keep all of these true. Add new concerns here (one line each, newest
 - Transfers between own accounts (same ref on debit + credit, own name as payee) are
   TRANSFERs — neither spending nor income.
 - Refunds / reversals reduce spending in the original category; not income.
+
+## Credit card dues
+- Cards bill **monthly**. Due = current bill (unpaid part) + spends since the last billing date —
+  never spends since an old statement or old payment. With no info, look back at most one month.
+- **User must never have to enter billing / due dates.** Detect them from statement and due-reminder
+  SMS / emails (printed statement date > alert date; reminder → due − 20 days). Manual date is
+  only an optional override. — `SmsParser.parseStatement`, `captureStatement`, `accountHealth`
+- Almost every card sends a bill / due SMS or email — **these must be detected**. Handle: total vs
+  minimum due (never take min as total), amounts without ₹, dates like "05th Dec 2026", "Dec 05,
+  2026", "05/12" (no year), bills without a card number (→ that bank's only card).
+  — `SmsParser.parseStatement` / `dateNear`, `captureStatement`
+- Cards tab shows **Bill due** (unpaid part of the current bill, with due date) and **Spent after
+  bill** (goes on the next bill) **separately** — never only a combined total. Overpaying the bill
+  reduces "spent after bill". — `AccountHealth.billDueMinor` / `unbilledMinor`, `CardsScreen`
+- Parser changes affecting statements: bump `CURRENT_SCAN_VERSION` (SMS) and `SYNC_VERSION`
+  (Gmail) so history is re-scanned.
 
 ## Safety / data
 - Never store OTP / verification messages; ignore promos, reminders, failed txns.

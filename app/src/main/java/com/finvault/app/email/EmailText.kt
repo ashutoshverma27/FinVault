@@ -49,7 +49,7 @@ object EmailText {
         else hits.flatMap { listOf(it - 1, it, it + 1) }.filter { it in sentences.indices }.toSortedSet()
         val text = keep.joinToString(" ") { sentences[it] }
         val cleanSubject = subject.takeUnless { noise.containsMatchIn(it) }.orEmpty()
-        return "$cleanSubject. $text".trim().take(900)
+        return "$cleanSubject. $text".trim().take(1500)
     }
 
     /** "HDFC Bank InstaAlerts <alerts@hdfcbank.net>" -> "EMAIL:hdfcbank.net" */

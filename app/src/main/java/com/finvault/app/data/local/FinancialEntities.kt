@@ -225,7 +225,11 @@ data class AccountHealth(
     /** Cards only: bill payments counted against the due (incl. ones that didn't name the card). */
     val countedPaymentIds: Set<String> = emptySet(),
     /** Cards only: day of month the statement is generated, if the user set it. */
-    val billingDay: Int? = null
+    val billingDay: Int? = null,
+    /** Cards only: unpaid part of the current bill (what's due by the due date). */
+    val billDueMinor: Long = 0,
+    /** Cards only: spends after the billing date, net of any overpayment; goes on the next bill. */
+    val unbilledMinor: Long = 0
 )
 
 /** A transaction joined with the display names of its accounts. */
