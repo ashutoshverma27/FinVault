@@ -88,11 +88,18 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      */
     suspend fun autoPostSms(item: SmsObservationEntity): Boolean {
         if (item.status != "NEEDS_REVIEW") return false
-        // Uncertain alerts wait for the user: weak parse, or a sender that isn't a bank /
-        // card issuer (payment apps and merchants usually repeat the bank's own alert).
-        if (item.confidence < AUTO_POST_MIN_CONFIDENCE || SmsTransactionMapper.knownBank(item.sender) == null) return false
         val plain = SmsBodyCrypto.decrypt(item.body)
         val mapped = SmsTransactionMapper.posting(item, plain) ?: return false
+
+        // Uncertain alerts wait for the user: weak parse, or a sender that isn't a bank /
+        // card issuer (payment apps and merchants usually repeat the bank's own alert).
+        // One that quotes the reference of a payment already in the ledger is that payment.
+        if (item.confidence < AUTO_POST_MIN_CONFIDENCE || SmsTransactionMapper.knownBank(item.sender) == null) {
+            val recordedAs = runCatching { sameReferenceAs(applyAccountAliases(mapped), item.id) }.getOrNull()
+                ?: return false
+            database.smsObservationDao().markMerged(item.id, recordedAs)
+            return true
+        }
 
         return runCatching {
             database.withTransaction {
@@ -350,6 +357,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      */
     /** The transaction this alert duplicates, or null if it's a new payment. */
     private suspend fun alreadyRecordedAs(posting: SmsPosting, smsId: String): String? {
+        sameReferenceAs(posting, smsId)?.let { return it }
         val command = posting.command
         val ref = posting.referenceId
         val window = if (ref != null) REFERENCE_WINDOW else CROSS_CHANNEL_WINDOW
@@ -426,6 +434,47 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             }
         }
         return null
+    }
+
+    /**
+     * A transaction for the same amount whose alert (SMS or email) quotes the same
+     * UPI / IMPS / NEFT reference and moved money on the same side of the same account.
+     * However the two alerts were classified, they are one payment. The other half of a
+     * transfer between own accounts (opposite side) is left to [findPartner], as are the
+     * bank-side and card-side alerts of a card bill payment.
+     */
+    private suspend fun sameReferenceAs(posting: SmsPosting, smsId: String): String? {
+        val ref = posting.referenceId ?: return null
+        val command = posting.command
+        val cardBill = command.type == TransactionCommand.Type.TRANSFER && isCard(command.toAccountId)
+        val outgoing = command.type == TransactionCommand.Type.EXPENSE ||
+                (command.type == TransactionCommand.Type.TRANSFER && command.fromAccountId == posting.ownAccountId)
+        return database.transactionDao().findByAmount(
+            listOf("EXPENSE", "INCOME", "TRANSFER", "REFUND"), command.amountMinor,
+            command.occurredAt - REFERENCE_WINDOW, command.occurredAt + REFERENCE_WINDOW
+        ).firstOrNull { candidate ->
+            if (candidate.sourceObservationId == smsId) return@firstOrNull false
+            if (cardBill && candidate.type == "TRANSFER" && isCard(candidate.toAccountId) &&
+                candidate.sourceObservationId?.let { database.smsObservationDao().getById(it)?.status } == "AUTO_POSTED"
+            ) return@firstOrNull false
+            val side = if (outgoing) candidate.fromAccountId else candidate.toAccountId
+            side != null && sameOwnAccount(side, posting.ownAccountId) &&
+                    referencesMatch(ref, referenceOf(candidate)) == true
+        }?.id
+    }
+
+    /** Same own account, allowing one alert to name it generically or under another bank name. */
+    private fun sameOwnAccount(a: String, b: String): Boolean {
+        if (a == b) return true
+        fun kind(id: String) = when {
+            isOwnAsset(id) -> "bank"
+            isCard(id) -> "card"
+            else -> null
+        }
+        val kind = kind(a) ?: return false
+        if (kind != kind(b)) return false
+        if (a == BANK || a == CREDIT_CARD || b == BANK || b == CREDIT_CARD) return true
+        return a.substringAfterLast('_') == b.substringAfterLast('_')
     }
 
     private suspend fun linkedEmailCount(transactionId: String) =

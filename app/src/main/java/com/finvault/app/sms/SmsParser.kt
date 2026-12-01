@@ -155,8 +155,11 @@ object SmsParser {
 
     private val cardPattern = Regex("""(?i)\bcard\b""")
 
+    /** Money that lands on a credit card without being a bill payment. */
+    private val cardCashbackPattern = Regex("""(?i)\b(cash ?back|reward|rewards|points|waiver|waived)\b""")
+
     private val cardBillPaymentPattern = Regex(
-        """(?i)(payment (?:of .{0,30})?(?:has been )?received|received (?:a )?payment|payment .{0,20}credited|thank you for (?:your )?payment).{0,80}card|card.{0,80}(payment (?:of .{0,30})?(?:has been )?received|thank you for (?:your )?payment)"""
+        """(?i)(payment\b.{0,60}?(?:received|credited|posted|processed|successful)|received (?:a |your |the )?payment|thank you for (?:your |the )?payment).{0,80}card|card.{0,80}(payment\b.{0,60}?(?:received|credited|posted|processed)|thank you for (?:your |the )?payment)"""
     )
 
     // Bank-side SMS for paying a credit card bill.
@@ -378,7 +381,9 @@ object SmsParser {
         val merchant = extractMerchant(message)
         val categoryId = suggestCategory(message, merchant, isCredit && !isRefund)
 
+        // A credit on a credit card is never income: it is the bill being paid.
         val isCardBillPayment = (isCredit && cardBillPaymentPattern.containsMatchIn(message)) ||
+                (isCredit && isCreditCard && !isRefund && !cardCashbackPattern.containsMatchIn(message)) ||
                 (isDebit && cardBillDebitPattern.containsMatchIn(message))
         val isAtm = isDebit && atmPattern.containsMatchIn(message)
         val isInvestment = isDebit && investmentPattern.containsMatchIn(message)

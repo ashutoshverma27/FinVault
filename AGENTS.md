@@ -10,6 +10,8 @@
 - Reuse existing architecture and patterns.
 
 ## Before Making Changes
+- **Read `USER_CONCERNS.md` first.** Every change must keep those rules true; add any new
+  concern the user raises to it (concise, one line).
 - Understand the specific feature and its dependencies.
 - Identify only the files relevant to the task.
 - Ask questions only when essential information is missing.

@@ -34,13 +34,15 @@ object SameMovement {
     fun matches(a: Movement, b: Movement): Boolean {
         if (a.amountMinor != b.amountMinor) return false
         val gap = kotlin.math.abs(a.occurredAt - b.occurredAt)
-        val maxGap = when (references(a.reference, b.reference)) {
+        val sameReference = references(a.reference, b.reference)
+        val maxGap = when (sameReference) {
             true -> REFERENCE_WINDOW
             false -> CONFLICTING_REFERENCE_WINDOW
             null -> WINDOW
         }
         if (gap > maxGap) return false
-        val close = gap <= CLOSE
+        // A matching reference proves it's one payment, however late the second alert came.
+        val close = gap <= CLOSE || sameReference == true
         val aOut = a.type == "EXPENSE" || a.type == "TRANSFER"
         val bOut = b.type == "EXPENSE" || b.type == "TRANSFER"
         val outgoing = aOut && bOut && sameAccount(a.from, b.from, close)
