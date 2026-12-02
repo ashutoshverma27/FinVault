@@ -69,7 +69,8 @@ fun PortfolioScreen(
     balances: List<com.finvault.app.data.local.AccountBalance> = emptyList(),
     onAccountClick: (com.finvault.app.data.local.AccountBalance) -> Unit = {},
     health: Map<String, com.finvault.app.data.local.AccountHealth> = emptyMap(),
-    onMatchReported: (com.finvault.app.data.local.AccountBalance) -> Unit = {}
+    onMatchReported: (com.finvault.app.data.local.AccountBalance) -> Unit = {},
+    onAddBank: () -> Unit = {}
 ) {
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var addingMetal by remember { mutableStateOf(false) }
@@ -165,15 +166,16 @@ fun PortfolioScreen(
             val accounts = visibleMoneyAccounts(balances).filter { it.accountType != "LIABILITY" }
             item {
                 SectionHeader(
-                    if (cards) "Credit cards · due now" else "Bank accounts · tap to set balance",
+                    if (cards) "Credit cards · due now" else "Bank accounts",
                     trailing = if (cards) money(accounts.sumOf { health[it.accountId]?.dueNowMinor ?: it.balanceMinor })
-                    else accounts.size.toString()
+                    else "+ Add account",
+                    onTrailingClick = if (cards) null else onAddBank
                 )
             }
             if (accounts.isEmpty()) {
                 item {
                     Text(
-                        if (cards) "No credit cards detected yet." else "No bank accounts detected yet.",
+                        if (cards) "No credit cards added yet." else "No bank accounts added yet.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         com.finvault.app.invest.PriceUpdateWorker.schedule(this)
-        com.finvault.app.email.GmailSyncWorker.schedule(this)
+        if (Features.AUTO_IMPORT) com.finvault.app.email.GmailSyncWorker.schedule(this)
         setContent {
             FinVaultTheme {
                 FinVaultApp(viewModel, monthlyViewModel, portfolioViewModel, emailViewModel)
@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (!Features.AUTO_IMPORT) return
         // Catch up on any SMS that arrived while the live receiver couldn't run.
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) ==
             PackageManager.PERMISSION_GRANTED
@@ -146,7 +147,7 @@ private fun FinVaultApp(
     val pendingSmsCount by viewModel.pendingSmsCount.collectAsStateWithLifecycle()
     val autoPostedSms by viewModel.autoPostedSms.collectAsStateWithLifecycle()
     val autoPostedSmsCount by viewModel.autoPostedSmsCount.collectAsStateWithLifecycle()
-    val smsBadgeCount = pendingSmsCount + autoPostedSmsCount
+    val smsBadgeCount = if (Features.AUTO_IMPORT) pendingSmsCount + autoPostedSmsCount else 0
 
     val month by monthlyViewModel.selectedMonth.collectAsStateWithLifecycle()
     val summary by monthlyViewModel.summary.collectAsStateWithLifecycle()
@@ -168,6 +169,8 @@ private fun FinVaultApp(
     var editingAutoSms by remember { mutableStateOf<SmsObservationEntity?>(null) }
     var selectedTransaction by remember { mutableStateOf<TransactionListItem?>(null) }
     var balanceAccount by remember { mutableStateOf<com.finvault.app.data.local.AccountBalance?>(null) }
+    var addingAccount by remember { mutableStateOf<Boolean?>(null) }
+    var addAccountError by remember { mutableStateOf<String?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -262,7 +265,7 @@ private fun FinVaultApp(
             },
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Tab.entries.forEach { item ->
+                    Tab.entries.filter { Features.AUTO_IMPORT || it != Tab.INBOX }.forEach { item ->
                         NavigationBarItem(
                             selected = tab == item,
                             onClick = { if (item == Tab.INSIGHTS) openInsights() else tab = item },
@@ -305,6 +308,7 @@ private fun FinVaultApp(
                         onOpenInsights = { openInsights() },
                         onOpenActivity = { openInsights(InsightsView.TRANSACTIONS) },
                         onOpenSms = { tab = Tab.INBOX },
+                        onAddAccount = { addingAccount = false },
                         onTransactionClick = { selectedTransaction = it },
                         onAccountClick = { balanceAccount = it },
                         onAccountMine = viewModel::setAccountMine,
@@ -322,7 +326,7 @@ private fun FinVaultApp(
                         summary = summary,
                         categories = categories,
                         trend = trend,
-                        pendingSms = monthPendingSms,
+                        pendingSms = if (Features.AUTO_IMPORT) monthPendingSms else monthPendingSms.copy(pendingCount = 0),
                         monthTransactions = monthTransactions,
                         contentPadding = padding,
                         onPreviousMonth = monthlyViewModel::previousMonth,
@@ -351,7 +355,8 @@ private fun FinVaultApp(
                             viewModel.setBillingDay(cardId, day)
                             notify(if (day == null) "Billing date cleared" else "Billing date set · spends after it count as new")
                         },
-                        onTransactionClick = { selectedTransaction = it }
+                        onTransactionClick = { selectedTransaction = it },
+                        onAddCard = { addingAccount = true }
                     )
 
                     Tab.PORTFOLIO.name -> com.finvault.app.ui.PortfolioScreen(
@@ -409,6 +414,7 @@ private fun FinVaultApp(
                                     .onFailure { notify(it.message ?: "Could not match") }
                             }
                         },
+                        onAddBank = { addingAccount = false },
                         onOpened = {
                             portfolioViewModel.refreshIfStale { result ->
                                 result.onFailure { notify(it.message ?: "Could not update prices") }
@@ -527,6 +533,23 @@ private fun FinVaultApp(
                             editingAutoSms = null
                             notify("Transaction updated")
                         }.onFailure { done(it.message ?: "Could not update transaction.") }
+                    }
+                }
+            )
+        }
+
+        addingAccount?.let { isCard ->
+            com.finvault.app.ui.AddAccountDialog(
+                isCard = isCard,
+                error = addAccountError,
+                onDismiss = { addingAccount = null; addAccountError = null },
+                onSave = { bank, last4, amount, day ->
+                    viewModel.addManualAccount(isCard, bank, last4, amount, day) { result ->
+                        result.onSuccess {
+                            addingAccount = null
+                            addAccountError = null
+                            notify(if (isCard) "Card added" else "Account added")
+                        }.onFailure { addAccountError = it.message ?: "Could not add" }
                     }
                 }
             )

@@ -1075,6 +1075,39 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         )
     }
 
+    suspend fun addManualAccount(isCard: Boolean, bank: String, last4: String, amountMinor: Long, billingDay: Int?): String =
+        withContext(Dispatchers.IO) {
+            val typed = bank.trim()
+            val name = SmsTransactionMapper.bankDisplayNames().firstOrNull { it.equals(typed, ignoreCase = true) } ?: typed
+            val key = name.lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+            require(key.isNotEmpty()) { "Enter the bank name." }
+            require(Regex("\\d{4}").matches(last4)) { "Enter the last 4 digits." }
+            val id = (if (isCard) "card_" else "bank_") + key + "_" + last4
+            val dao = database.accountDao()
+            val existing = dao.getAccount(id)
+            if (existing != null) {
+                require(!existing.isOwned) { "${existing.name} is already added." }
+                dao.setOwnership(id, AccountEntity.MINE)
+            } else {
+                dao.insertAccounts(
+                    listOf(
+                        AccountEntity(
+                            id, if (isCard) "$name Card ••$last4" else "$name ••$last4",
+                            if (isCard) "LIABILITY" else "ASSET", ownership = AccountEntity.MINE
+                        )
+                    )
+                )
+            }
+            if (isCard) {
+                database.cardDao().insertIfMissing(CardEntity(id))
+                if (billingDay != null) setBillingDay(id, billingDay)
+                if (amountMinor > 0) setCardDue(id, amountMinor)
+            } else if (amountMinor != 0L) {
+                setAccountBalance(id, amountMinor)
+            }
+            id
+        }
+
     /** Day of month (1–31) the card's bill is generated, set by the user; null goes back to detecting it. */
     suspend fun setBillingDay(cardId: String, day: Int?) = withContext(Dispatchers.IO) {
         val dao = database.cardDao()
@@ -1415,8 +1448,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             )
         )
         // Plain names for the generic accounts (older installs had "Primary Bank" etc.).
-        database.accountDao().rename(BANK, "Bank (a/c no. not in SMS)")
-        database.accountDao().rename(CREDIT_CARD, "Card (card no. not in SMS)")
+        database.accountDao().rename(BANK, if (com.finvault.app.Features.AUTO_IMPORT) "Bank (a/c no. not in SMS)" else "Bank account")
+        database.accountDao().rename(CREDIT_CARD, if (com.finvault.app.Features.AUTO_IMPORT) "Card (card no. not in SMS)" else "Credit card")
         database.accountDao().rename(OTHER_OWN, "Self transfers awaiting other bank")
         OWNER_NAMES.mapNotNull { MerchantKey.fromMerchant(it) }.forEach { key ->
             database.merchantRuleDao().upsert(MerchantRuleEntity(key, MerchantRuleEntity.OWNER, ""))

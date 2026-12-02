@@ -117,6 +117,7 @@ class GmailSyncWorker(context: Context, params: WorkerParameters) : CoroutineWor
             listOf(CONTINUE, PERIODIC, NOW, RECENT).forEach { wm.cancelUniqueWork(it) }
         }
 
+        @android.annotation.SuppressLint("SpecifyForegroundServiceType")
         private fun foregroundInfo(context: Context): ForegroundInfo {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL) == null) {

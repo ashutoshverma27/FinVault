@@ -52,6 +52,8 @@ object SmsTransactionMapper {
         return date.atTime(23, 59).atZone(zone).toInstant().toEpochMilli()
     }
 
+    fun bankDisplayNames(): List<String> = bankNames.values.distinct()
+
     /** Normalised bank keys used in account ids ("hdfc", "bankofbaroda"…). */
     fun knownBankKeys(): Set<String> =
         bankNames.values.map { it.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "") }.toSet()

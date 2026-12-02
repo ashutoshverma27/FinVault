@@ -137,7 +137,7 @@ fun InsightsScreen(
                     EmptyState(
                         visual = Visual(Icons.Rounded.Insights, FvColors.Blue),
                         title = "Nothing recorded",
-                        body = "Transactions you add or approve from SMS for " +
+                        body = (if (com.finvault.app.Features.AUTO_IMPORT) "Transactions you add or approve from SMS for " else "Transactions you add for ") +
                                 month.format(DateTimeFormatter.ofPattern("MMMM", Locale.getDefault())) +
                                 " will appear here."
                     )

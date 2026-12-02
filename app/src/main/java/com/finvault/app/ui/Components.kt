@@ -165,11 +165,12 @@ fun SectionHeader(
         Text(
             title.uppercase(),
             style = EyebrowStyle,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f, fill = false)
         )
         if (trailing != null) {
             if (onTrailingClick != null) {
-                TextButton(onClick = onTrailingClick) { Text(trailing) }
+                TextButton(onClick = onTrailingClick) { Text(trailing, maxLines = 1, softWrap = false) }
             } else {
                 Text(
                     trailing,

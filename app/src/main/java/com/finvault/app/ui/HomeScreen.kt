@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AccountBalance as BankIcon
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MarkEmailUnread
 import androidx.compose.material.icons.rounded.Sms
@@ -57,6 +58,7 @@ fun HomeScreen(
     onOpenInsights: () -> Unit,
     onOpenActivity: () -> Unit,
     onOpenSms: () -> Unit,
+    onAddAccount: () -> Unit = {},
     onTransactionClick: (TransactionListItem) -> Unit,
     onAccountClick: (AccountBalance) -> Unit,
     /** Market value of CAS holdings (MF + stocks); 0 if none imported. */
@@ -107,7 +109,8 @@ fun HomeScreen(
                     EmptyState(
                         visual = Visual(Icons.Rounded.Lock, FvColors.Mint),
                         title = "Your ledger starts here",
-                        body = "Add an expense, income or transfer — or let FinVault find transactions in your bank SMS. Everything stays on this device.",
+                        body = if (com.finvault.app.Features.AUTO_IMPORT) "Add an expense, income or transfer — or let FinVault find transactions in your bank SMS. Everything stays on this device."
+                        else "Add your bank accounts and cards, then record expenses, income and transfers. Everything stays on this device.",
                         action = {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 FilledTonalButton(onClick = onAddTransaction) {
@@ -115,10 +118,14 @@ fun HomeScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Text("Add")
                                 }
-                                FilledTonalButton(onClick = onOpenSms) {
+                                if (com.finvault.app.Features.AUTO_IMPORT) FilledTonalButton(onClick = onOpenSms) {
                                     Icon(Icons.Rounded.Sms, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("Import SMS")
+                                } else FilledTonalButton(onClick = onAddAccount) {
+                                    Icon(Icons.Rounded.BankIcon, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Add account")
                                 }
                             }
                         }
@@ -226,7 +233,7 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
                 if (needsBalances) {
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        "Balances start at ₹0, so SMS history alone can't know what's in your accounts. " +
+                        (if (com.finvault.app.Features.AUTO_IMPORT) "Balances start at ₹0, so SMS history alone can't know what's in your accounts. " else "Balances start at ₹0. ") +
                                 "Tap each account below and enter its current balance.",
                         style = MaterialTheme.typography.bodySmall,
                         color = FvColors.Amber

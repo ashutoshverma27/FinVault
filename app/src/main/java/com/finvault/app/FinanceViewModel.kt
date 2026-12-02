@@ -227,6 +227,13 @@ class FinanceViewModel(application: Application) :
         viewModelScope.launch { onResult(runCatching { repository.mergeAccounts(fromId, intoId) }) }
     }
 
+    fun addManualAccount(isCard: Boolean, bank: String, last4: String, amountMinor: Long, billingDay: Int?, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.addManualAccount(isCard, bank, last4, amountMinor, billingDay) })
+            healthTick.value++
+        }
+    }
+
     fun setAccountBalance(accountId: String, balanceMinor: Long, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
             onResult(runCatching { repository.setAccountBalance(accountId, balanceMinor) })

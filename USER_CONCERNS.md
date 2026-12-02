@@ -103,3 +103,11 @@ under the right section, with the enforcing code location. Update existing lines
 - Balance adjustments ("Set balance" / "Match bank") are bookkeeping only. They never appear in Activity,
   Recent, Insights lists or any transaction list, and are never income or spending.
   — `TransactionDao.observeTransactionItems` (`type != 'ADJUSTMENT'`)
+
+## Release v1 (Play Store, branch `release/v1`)
+- v1 ships **without SMS, Gmail and notification-listener access**: manifest has only `INTERNET`
+  (`FOREGROUND_SERVICE` removed). Everything else is gated by `Features.AUTO_IMPORT = false`
+  (Inbox tab hidden, SMS/Gmail sync never scheduled). `main` keeps all features for v2.
+- Users add **bank accounts and credit cards manually** (bank + last 4 digits, optional balance / due /
+  billing day). IDs follow the SMS scheme `bank_<bank>_<last4>` / `card_<bank>_<last4>` so v2 alerts land
+  on the same accounts. — `FinVaultRepository.addManualAccount`, `ui/AddAccountDialog.kt`

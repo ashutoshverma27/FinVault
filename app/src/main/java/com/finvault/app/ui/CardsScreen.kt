@@ -55,7 +55,8 @@ fun CardsScreen(
     onSetChargeDue: (cardId: String, transactionId: String, due: Boolean, allFromMerchant: Boolean) -> Unit,
     onSetCardDue: (cardId: String, dueMinor: Long) -> Unit,
     onSetBillingDay: (cardId: String, day: Int?) -> Unit,
-    onTransactionClick: (TransactionListItem) -> Unit
+    onTransactionClick: (TransactionListItem) -> Unit,
+    onAddCard: () -> Unit = {}
 ) {
     val cards = remember(balances) { visibleMoneyAccounts(balances).filter { it.accountType == "LIABILITY" } }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
@@ -101,13 +102,15 @@ fun CardsScreen(
             }
         }
 
+        item { SectionHeader("Your cards", trailing = "+ Add card", onTrailingClick = onAddCard) }
+
         if (cards.isEmpty()) {
             item {
                 FvCard {
                     EmptyState(
                         visual = Visual(Icons.Rounded.CreditCard, FvColors.Blue),
                         title = "No credit cards yet",
-                        body = "Cards appear here once a card alert arrives by SMS or email."
+                        body = "Add a card to track its bill, due date and spends after the bill."
                     )
                 }
             }
