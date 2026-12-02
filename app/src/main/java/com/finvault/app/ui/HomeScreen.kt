@@ -462,7 +462,8 @@ fun SetBalanceDialog(
     onSave: (Long) -> Unit,
     /** Other accounts of the same type this one can be merged into. */
     mergeTargets: List<AccountBalance> = emptyList(),
-    onMerge: (AccountBalance) -> Unit = {}
+    onMerge: (AccountBalance) -> Unit = {},
+    onDelete: (() -> Unit)? = null
 ) {
     var merging by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var text by androidx.compose.runtime.remember {
@@ -497,6 +498,12 @@ fun SetBalanceDialog(
                 )
                 error?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                if (onDelete != null) {
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.material3.TextButton(onClick = onDelete) {
+                        Text(if (isCard) "Delete card" else "Delete account", color = MaterialTheme.colorScheme.error)
+                    }
                 }
                 if (mergeTargets.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))

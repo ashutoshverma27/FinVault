@@ -117,6 +117,23 @@ class CardDueCalculatorTest {
     }
 
     @Test
+    fun noBillingDay_manualDueIsTheBill() {
+        val manual = CardStatementEntity(
+            id = "m", cardAccountId = "card_sc_5555", totalDueMinor = 1_45_000_00, minDueMinor = null,
+            dueDateMillis = null, statementAtMillis = at(2026, 11, 20), source = "Manual"
+        )
+        val due = compute(
+            cardEntity = null,
+            statements = listOf(manual),
+            charges = listOf(CardMove("before", 500_00, at(2026, 11, 18)), CardMove("after", 700_00, at(2026, 11, 22))),
+            payments = listOf(CardMove("pay", 45_000_00, at(2026, 11, 23)))
+        )
+        assertEquals(1_00_000_00L, due.billDueMinor)
+        assertEquals(700_00L, due.unbilledMinor)
+        assertEquals(CardDueCalculator.UNPAID, due.status)
+    }
+
+    @Test
     fun billingDayDetectedFromLatestBill() {
         val due = compute(cardEntity = CardEntity("card_hdfc_1234"), statements = listOf(bill(5_000_00)))
         assertEquals(15, due.billingDay)

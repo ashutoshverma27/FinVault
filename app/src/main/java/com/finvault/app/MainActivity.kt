@@ -170,6 +170,7 @@ private fun FinVaultApp(
     var selectedTransaction by remember { mutableStateOf<TransactionListItem?>(null) }
     var balanceAccount by remember { mutableStateOf<com.finvault.app.data.local.AccountBalance?>(null) }
     var addingAccount by remember { mutableStateOf<Boolean?>(null) }
+    var deletingAccount by remember { mutableStateOf<com.finvault.app.data.local.AccountBalance?>(null) }
     var addAccountError by remember { mutableStateOf<String?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -356,7 +357,8 @@ private fun FinVaultApp(
                             notify(if (day == null) "Billing date cleared" else "Billing date set · spends after it count as new")
                         },
                         onTransactionClick = { selectedTransaction = it },
-                        onAddCard = { addingAccount = true }
+                        onAddCard = { addingAccount = true },
+                        onDeleteCard = { deletingAccount = it }
                     )
 
                     Tab.PORTFOLIO.name -> com.finvault.app.ui.PortfolioScreen(
@@ -555,6 +557,28 @@ private fun FinVaultApp(
             )
         }
 
+        deletingAccount?.let { account ->
+            val isCard = account.accountType == "LIABILITY"
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { deletingAccount = null },
+                title = { Text(if (isCard) "Delete card?" else "Delete account?") },
+                text = { Text("${account.name} and all its transactions will be permanently deleted. This can't be undone.") },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        deletingAccount = null
+                        viewModel.deleteAccount(account.accountId) { result ->
+                            result.onSuccess { n ->
+                                notify("${account.name} deleted" + if (n > 0) " · $n transactions removed" else "")
+                            }.onFailure { notify(it.message ?: "Could not delete") }
+                        }
+                    }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { deletingAccount = null }) { Text("Cancel") }
+                }
+            )
+        }
+
         balanceAccount?.let { account ->
             com.finvault.app.ui.SetBalanceDialog(
                 account = account,
@@ -573,6 +597,9 @@ private fun FinVaultApp(
                         }.onFailure { notify(it.message ?: "Could not merge accounts") }
                     }
                 },
+                onDelete = if (account.accountId.startsWith("bank_") || account.accountId.startsWith("card_")) {
+                    { balanceAccount = null; deletingAccount = account }
+                } else null,
                 onSave = { value ->
                     viewModel.setAccountBalance(account.accountId, value) { result ->
                         result.onSuccess {

@@ -234,6 +234,13 @@ class FinanceViewModel(application: Application) :
         }
     }
 
+    fun deleteAccount(accountId: String, onResult: (Result<Int>) -> Unit) {
+        viewModelScope.launch {
+            onResult(runCatching { repository.deleteUserAccount(accountId) })
+            healthTick.value++
+        }
+    }
+
     fun setAccountBalance(accountId: String, balanceMinor: Long, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
             onResult(runCatching { repository.setAccountBalance(accountId, balanceMinor) })

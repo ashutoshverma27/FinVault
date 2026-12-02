@@ -1108,6 +1108,21 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             id
         }
 
+    suspend fun deleteUserAccount(accountId: String): Int = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val dao = database.accountDao()
+            val account = dao.getAccount(accountId) ?: error("Account not found.")
+            require(!account.isSystem) { "Built-in accounts can't be deleted." }
+            val ids = dao.transactionIdsFor(accountId)
+            ids.forEach { deleteTransaction(it) }
+            dao.deleteRulesFor(accountId)
+            dao.deleteStatements(accountId)
+            dao.deleteCard(accountId)
+            check(dao.deleteAccount(accountId) == 1) { "Could not delete the account." }
+            ids.size
+        }
+    }
+
     /** Day of month (1–31) the card's bill is generated, set by the user; null goes back to detecting it. */
     suspend fun setBillingDay(cardId: String, day: Int?) = withContext(Dispatchers.IO) {
         val dao = database.cardDao()

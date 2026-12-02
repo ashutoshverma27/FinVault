@@ -80,6 +80,18 @@ interface AccountDao {
     @Query("SELECT COUNT(*) FROM journal_lines WHERE accountId = :id")
     suspend fun lineCount(id: String): Int
 
+    @Query("SELECT DISTINCT e.transactionId FROM journal_lines l JOIN journal_entries e ON e.id = l.journalEntryId WHERE l.accountId = :id")
+    suspend fun transactionIdsFor(id: String): List<String>
+
+    @Query("DELETE FROM merchant_rules WHERE targetId = :id OR merchantKey = 'acct:' || :id")
+    suspend fun deleteRulesFor(id: String): Int
+
+    @Query("DELETE FROM cards WHERE accountId = :id")
+    suspend fun deleteCard(id: String): Int
+
+    @Query("DELETE FROM card_statements WHERE cardAccountId = :id")
+    suspend fun deleteStatements(id: String): Int
+
     /** Per-bank and per-card accounts created from SMS ("bank_hdfc_1234", "card_icici_9876"). */
     @Query("SELECT * FROM accounts WHERE id LIKE 'bank|_%' ESCAPE '|' OR id LIKE 'card|_%' ESCAPE '|'")
     suspend fun getOwnSmsAccounts(): List<AccountEntity>

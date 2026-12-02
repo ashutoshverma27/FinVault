@@ -56,7 +56,8 @@ fun CardsScreen(
     onSetCardDue: (cardId: String, dueMinor: Long) -> Unit,
     onSetBillingDay: (cardId: String, day: Int?) -> Unit,
     onTransactionClick: (TransactionListItem) -> Unit,
-    onAddCard: () -> Unit = {}
+    onAddCard: () -> Unit = {},
+    onDeleteCard: ((AccountBalance) -> Unit)? = null
 ) {
     val cards = remember(balances) { visibleMoneyAccounts(balances).filter { it.accountType == "LIABILITY" } }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
@@ -140,7 +141,7 @@ fun CardsScreen(
                     IconBadge(accountVisual(card.accountId))
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(card.name, style = MaterialTheme.typography.titleMedium)
+                        Text(card.name.replace(" Card ••", " ••"), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(
                             billLine(h),
                             style = MaterialTheme.typography.bodySmall,
@@ -156,6 +157,7 @@ fun CardsScreen(
                             )
                         }
                     }
+                    Spacer(Modifier.width(12.dp))
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             statusLabel(h),
@@ -168,21 +170,25 @@ fun CardsScreen(
                         )
                         Text(
                             money(h?.billDueMinor ?: 0),
-                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, softWrap = false
                         )
                         h?.minDueRemainingMinor?.takeIf { it > 0 && it < h.billDueMinor }?.let {
                             Text("Min ${money(it)}", style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                         }
-                        Text(
-                            "${money(h?.unbilledMinor ?: card.balanceMinor)} after bill" +
-                                    (h?.nextBillMillis?.let { " · next bill ${shortDate(it)}" }
-                                        ?: h?.newSinceMillis?.takeIf { it > 0 }?.let { " (since ${shortDate(it)})" } ?: ""),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "${money(h?.unbilledMinor ?: card.balanceMinor)} spent after bill" +
+                            (h?.nextBillMillis?.let { " · next bill ${shortDate(it)}" }
+                                ?: h?.newSinceMillis?.takeIf { it > 0 }?.let { " (since ${shortDate(it)})" } ?: ""),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 56.dp)
+                )
 
                 if (open) {
                     Spacer(Modifier.height(12.dp))
@@ -197,6 +203,14 @@ fun CardsScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (onDeleteCard != null && card.accountId.startsWith("card_")) {
+                        androidx.compose.material3.TextButton(
+                            onClick = { onDeleteCard(card) },
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text("Delete card", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
 
                     if (billCharges.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))

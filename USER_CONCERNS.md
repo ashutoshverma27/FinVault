@@ -77,6 +77,10 @@ under the right section, with the enforcing code location. Update existing lines
   title line, and the subtitle ("Scanning… N checked · M found") uses the full width below it. Buttons,
   pills and "Mark all checked" never wrap. — `SmsScreen.SourceRow`, `Pill`
 
+- Cards tab card row: name (up to 2 lines, "Card" dropped from "Bank Card ••1234") and bill line on the left,
+  Bill due amount on the right; "spent after bill · next bill" on its own full-width line below — the name
+  never wraps word by word or loses its last digits. — `CardsScreen`
+
 ## Accounts and cards: count only real ones
 - **Never count an account that isn't proven yours.** An account made from alerts is POSSIBLE until one of
   these proves it: a card bill, a balance ("Avl Bal") or available limit printed for that number, or 3+
@@ -111,3 +115,9 @@ under the right section, with the enforcing code location. Update existing lines
 - Users add **bank accounts and credit cards manually** (bank + last 4 digits, optional balance / due /
   billing day). IDs follow the SMS scheme `bank_<bank>_<last4>` / `card_<bank>_<last4>` so v2 alerts land
   on the same accounts. — `FinVaultRepository.addManualAccount`, `ui/AddAccountDialog.kt`
+- Users can **delete** a bank account / card they added (not the built-in Cash / Bank / Card): confirm dialog,
+  then the account, its transactions, card bills and rules are removed. — `FinVaultRepository.deleteUserAccount`,
+  "Delete card" in `CardsScreen`, "Delete account" in `SetBalanceDialog`
+- A due the user enters counts even when the card has no billing day yet. — `CardDueCalculator.noBill`,
+  `noBillingDay_manualDueIsTheBill`
+- No email transactions in v1 (Gmail sync and the mail notification listener are off).

@@ -160,6 +160,24 @@ object CardDueCalculator {
 
     /** No bill and no billing day: only spends since the last payment (at most a month back) are owed. */
     private fun noBill(input: CardDueInput, charges: List<CardMove>, today: LocalDate): CardDue {
+        input.statements.filter { it.source == "Manual" }.maxByOrNull { it.statementAtMillis }?.let { manual ->
+            val since = manual.statementAtMillis
+            val payments = input.payments.filter { it.at > since }
+            val afterCharges = charges.filter { it.at > since }.sumOf { it.amountMinor }
+            val afterCredits = input.credits.filter { it.at > since }.sumOf { it.amountMinor }
+            val paid = payments.sumOf { it.amountMinor } + (afterCredits - afterCharges).coerceAtLeast(0)
+            val billDue = (manual.totalDueMinor - paid).coerceAtLeast(0)
+            val overpaid = (paid - manual.totalDueMinor).coerceAtLeast(0)
+            val unbilled = (afterCharges - afterCredits - overpaid).coerceAtLeast(0)
+            return CardDue(
+                billDueMinor = billDue, minDueRemainingMinor = null, dueDateMillis = null,
+                status = if (billDue == 0L) PAID else UNPAID,
+                statement = manual, paidMinor = paid, unbilledMinor = unbilled, unbilledChargesMinor = afterCharges,
+                sinceMillis = since, billFromMillis = null, billToMillis = null, nextBillMillis = null,
+                billingDay = null, countedPaymentIds = payments.map { it.id }.toSet(),
+                usedLimitMinor = billDue + unbilled, availableLimitMinor = input.card?.availableLimitMinor
+            )
+        }
         val monthAgo = input.now - 30 * DAY
         val since = maxOf(input.lastPaymentAt ?: monthAgo, monthAgo)
         val charged = charges.filter { it.at > since }.sumOf { it.amountMinor }
