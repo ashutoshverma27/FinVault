@@ -9,3 +9,4 @@ app/schemas/
 keystore.properties
 *.jks
 *.keystore
+.kotlin/
