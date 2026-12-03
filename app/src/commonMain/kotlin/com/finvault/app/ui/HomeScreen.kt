@@ -304,10 +304,6 @@ private fun SmsReviewBanner(count: Int, onClick: () -> Unit) {
 
 @Composable
 private fun ThisMonthCard(summary: MonthlySummary, onClick: () -> Unit) {
-    val spentFraction = if (summary.incomeMinor > 0) {
-        summary.expenseMinor.toFloat() / summary.incomeMinor.toFloat()
-    } else if (summary.expenseMinor > 0) 1f else 0f
-
     FvCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("THIS MONTH", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -332,22 +328,29 @@ private fun ThisMonthCard(summary: MonthlySummary, onClick: () -> Unit) {
                 Text(money(summary.incomeMinor), style = MaterialTheme.typography.headlineSmall, color = FvColors.Income)
             }
         }
-        Spacer(Modifier.height(12.dp))
-        ProgressTrack(
-            fraction = spentFraction,
-            color = if (spentFraction >= 1f) FvColors.Expense else FvColors.Amber
-        )
+        if (summary.expenseMinor > 0L || summary.investmentMinor > 0L) {
+            Spacer(Modifier.height(14.dp))
+            SpendingRing(
+                incomeMinor = summary.incomeMinor,
+                expenseMinor = summary.expenseMinor,
+                investmentMinor = summary.investmentMinor,
+                modifier = Modifier
+                    .size(80.dp)
+                    .align(Alignment.CenterHorizontally)
+            )
+        }
         Spacer(Modifier.height(8.dp))
         Text(
             when {
                 summary.incomeMinor == 0L && summary.expenseMinor == 0L -> "Nothing recorded yet this month."
                 summary.incomeMinor == 0L -> "No income recorded this month."
-                spentFraction >= 1f -> "You've spent more than you earned this month."
-                else -> "You've spent ${(spentFraction * 100).toInt()}% of this month's income."
+                summary.expenseMinor + summary.investmentMinor >= summary.incomeMinor -> "You've spent or invested more than you earned this month."
+                else -> "You've spent/invested ${( (summary.expenseMinor + summary.investmentMinor).toFloat() / summary.incomeMinor.toFloat() * 100 ).toInt()}% of this month's income."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
     }
 }
 

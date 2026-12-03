@@ -1,6 +1,12 @@
 package com.finvault.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -393,6 +399,133 @@ fun ProgressTrack(
                 .clip(CircleShape)
                 .background(color)
         )
+    }
+}
+
+@Composable
+fun SpendingRing(
+    incomeMinor: Long,
+    expenseMinor: Long,
+    investmentMinor: Long,
+    modifier: Modifier = Modifier,
+    strokeWidth: Dp = 8.dp
+) {
+    if (expenseMinor <= 0L && investmentMinor <= 0L) return
+
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val expenseColor = FvColors.Expense
+    val investColor = FvColors.Invest
+    val unspentColor = FvColors.Mint
+
+    val totalSpent = (expenseMinor + investmentMinor).coerceAtLeast(0L)
+    val pct = if (incomeMinor > 0L) ((totalSpent.toFloat() / incomeMinor.toFloat()) * 100).toInt() else null
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokeWidthPx = strokeWidth.toPx()
+            val arcSize = Size(size.width - strokeWidthPx, size.height - strokeWidthPx)
+            val topLeft = Offset(strokeWidthPx / 2f, strokeWidthPx / 2f)
+
+            // Draw track
+            drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = strokeWidthPx)
+            )
+
+            if (incomeMinor > 0L) {
+                val denominator = maxOf(incomeMinor, totalSpent).toFloat()
+                val expenseSweep = (expenseMinor.coerceAtLeast(0L).toFloat() / denominator) * 360f
+                val investSweep = (investmentMinor.coerceAtLeast(0L).toFloat() / denominator) * 360f
+                val unspentSweep = (maxOf(0L, incomeMinor - totalSpent).toFloat() / denominator) * 360f
+
+                var startAngle = -90f
+
+                if (expenseSweep > 0f) {
+                    drawArc(
+                        color = expenseColor,
+                        startAngle = startAngle,
+                        sweepAngle = expenseSweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
+                    )
+                    startAngle += expenseSweep
+                }
+
+                if (investSweep > 0f) {
+                    drawArc(
+                        color = investColor,
+                        startAngle = startAngle,
+                        sweepAngle = investSweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
+                    )
+                    startAngle += investSweep
+                }
+
+                if (unspentSweep > 0f) {
+                    drawArc(
+                        color = unspentColor,
+                        startAngle = startAngle,
+                        sweepAngle = unspentSweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
+                    )
+                }
+            } else if (totalSpent > 0L) {
+                val expenseSweep = (expenseMinor.coerceAtLeast(0L).toFloat() / totalSpent.toFloat()) * 360f
+                val investSweep = (investmentMinor.coerceAtLeast(0L).toFloat() / totalSpent.toFloat()) * 360f
+
+                var startAngle = -90f
+
+                if (expenseSweep > 0f) {
+                    drawArc(
+                        color = expenseColor,
+                        startAngle = startAngle,
+                        sweepAngle = expenseSweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
+                    )
+                    startAngle += expenseSweep
+                }
+
+                if (investSweep > 0f) {
+                    drawArc(
+                        color = investColor,
+                        startAngle = startAngle,
+                        sweepAngle = investSweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
+                    )
+                }
+            }
+        }
+
+        if (pct != null) {
+            Text(
+                text = "$pct%",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (pct > 100) FvColors.Expense else MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }
 
