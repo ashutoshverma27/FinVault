@@ -77,6 +77,8 @@ under the right section, with the enforcing code location. Update existing lines
   title line, and the subtitle ("Scanning… N checked · M found") uses the full width below it. Buttons,
   pills and "Mark all checked" never wrap. — `SmsScreen.SourceRow`, `Pill`
 
+- Cards tab colours: **Bill due in coral, Spent after bill in amber** (header totals, each card's amount and its
+  "spent after bill" figure). Expanded card: "Set actual due" and "Bill day" buttons are equal width, one line.
 - Cards tab card row: name (up to 2 lines, "Card" dropped from "Bank Card ••1234") and bill line on the left,
   Bill due amount on the right; "spent after bill · next bill" on its own full-width line below — the name
   never wraps word by word or loses its last digits. — `CardsScreen`
@@ -109,15 +111,28 @@ under the right section, with the enforcing code location. Update existing lines
   — `TransactionDao.observeTransactionItems` (`type != 'ADJUSTMENT'`)
 
 ## Release v1 (Play Store, branch `release/v1`)
+- App icon is the **net-worth ring**: bank / stocks / funds / gold segments in the app's colours around a white
+  keyhole, on the night background `#0A0F14` (no generic vault/shield). Store copy is full-bleed.
+  — `drawable/ic_launcher_foreground.xml`, `values/ic_launcher_colors.xml`, `docs/store/icon.svg`, `icon-512.png`
 - v1 ships **without SMS, Gmail and notification-listener access**: manifest has only `INTERNET`
   (`FOREGROUND_SERVICE` removed). Everything else is gated by `Features.AUTO_IMPORT = false`
   (Inbox tab hidden, SMS/Gmail sync never scheduled). `main` keeps all features for v2.
 - Users add **bank accounts and credit cards manually** (bank + last 4 digits, optional balance / due /
   billing day). IDs follow the SMS scheme `bank_<bank>_<last4>` / `card_<bank>_<last4>` so v2 alerts land
   on the same accounts. — `FinVaultRepository.addManualAccount`, `ui/AddAccountDialog.kt`
-- Users can **delete** a bank account / card they added (not the built-in Cash / Bank / Card): confirm dialog,
-  then the account, its transactions, card bills and rules are removed. — `FinVaultRepository.deleteUserAccount`,
+- Users can **delete** any bank account / card, including the built-in "Bank account" / "Credit card" (not Cash):
+  confirm dialog, then its transactions and card bills are removed; an added account is removed too, a built-in
+  one stays (hidden while empty) for future use. — `FinVaultRepository.deleteUserAccount`,
   "Delete card" in `CardsScreen`, "Delete account" in `SetBalanceDialog`
 - A due the user enters counts even when the card has no billing day yet. — `CardDueCalculator.noBill`,
   `noBillingDay_manualDueIsTheBill`
 - No email transactions in v1 (Gmail sync and the mail notification listener are off).
+- Wealth tab (v1): no bank "Match" / mismatch line (it compares with SMS balances). Header shows MF / Stocks /
+  Gold & silver (+ US stocks / Crypto) as dot rows, not a paragraph. Import CAS and Update prices are equal-width,
+  same height; while prices update the button shows a spinner + "Updating…" (import: "Importing…").
+  — `PortfolioScreen`, `PortfolioViewModel.refreshing`
+
+## Multiplatform (Android + iOS)
+- One codebase: Kotlin Multiplatform + Compose Multiplatform. All screens, logic, DB (Room KMP) and price fetching live in
+  `app/src/commonMain`; only SMS / Gmail / workers and small platform bits are per platform (`androidMain`, `iosMain`).
+  Same features and UI on both; SMS reading is Android-only (iOS has no API). — `App.kt`, `platform/Platform.kt`
