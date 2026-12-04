@@ -50,6 +50,13 @@ class PortfolioViewModel : ViewModel() {
     fun addUsStock(ticker: String, shares: Double, onResult: (Result<Unit>) -> Unit) =
         run { onResult(runCatching { repository.addUsStock(ticker, shares) }) }
 
+    suspend fun searchFunds(query: String) = runCatching { repository.searchFunds(query) }
+
+    suspend fun searchStocks(query: String) = runCatching { repository.searchStocks(query) }
+
+    fun addManualHolding(assetType: String, match: InstrumentMatch, units: Double, onResult: (Result<Unit>) -> Unit) =
+        run { onResult(runCatching { repository.addManualHolding(assetType, match, units) }) }
+
     fun refreshUsQuietly() { viewModelScope.launch { runCatching { repository.refreshUsStocks() } } }
 
     fun refreshCryptoQuietly() { viewModelScope.launch { runCatching { repository.refreshCrypto() } } }

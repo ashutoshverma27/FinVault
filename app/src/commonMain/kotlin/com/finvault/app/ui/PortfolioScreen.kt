@@ -4,6 +4,10 @@ import com.finvault.app.platform.formatDecimal
 import com.finvault.app.platform.rememberPdfPicker
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,6 +60,9 @@ fun PortfolioScreen(
     onOpened: () -> Unit = {},
     onAddMetal: (metal: String, grams: Double, purity: Double, label: String) -> Unit = { _, _, _, _ -> },
     onDeleteHolding: (HoldingEntity) -> Unit = {},
+    onSearchFunds: suspend (String) -> Result<List<com.finvault.app.invest.InstrumentMatch>> = { Result.success(emptyList()) },
+    onSearchStocks: suspend (String) -> Result<List<com.finvault.app.invest.InstrumentMatch>> = { Result.success(emptyList()) },
+    onAddManualHolding: (assetType: String, match: com.finvault.app.invest.InstrumentMatch, units: Double) -> Unit = { _, _, _ -> },
     onLiveMetalRefresh: () -> Unit = {},
     onAddCrypto: (coinId: String, quantity: Double, label: String) -> Unit = { _, _, _ -> },
     onLiveCryptoRefresh: () -> Unit = {},
@@ -72,6 +79,7 @@ fun PortfolioScreen(
     var addingMetal by remember { mutableStateOf(false) }
     var addingCrypto by remember { mutableStateOf(false) }
     var addingUs by remember { mutableStateOf(false) }
+    var addingManual by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<HoldingEntity?>(null) }
     // Gold & silver: refresh live every minute while that section is open.
     androidx.compose.runtime.LaunchedEffect(section) {
@@ -292,6 +300,21 @@ fun PortfolioScreen(
                 }
             }
         }
+        if (section == 0 || section == 1) {
+            item {
+                Column {
+                    Button(onClick = { addingManual = if (section == 0) "MF" else "STOCK" }, shape = RoundedCornerShape(14.dp)) {
+                        Text(if (section == 0) "Add fund" else "Add stock")
+                    }
+                    Text(
+                        if (section == 0) "Search by fund name and enter your units. Valued at the latest NAV. Tap a fund you added to remove it."
+                        else "Search by NSE symbol or company name and enter your shares. Valued at the latest close. Tap a stock you added to remove it.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
         if (section == 4) {
             item {
                 Column {
@@ -308,7 +331,7 @@ fun PortfolioScreen(
             item {
                 FvCard(contentPadding = 8.dp) {
                     shown.forEach { h ->
-                        Box(Modifier.clickable { if (h.assetType == "GOLD" || h.assetType == "SILVER" || h.assetType == "CRYPTO" || h.assetType == "US_STOCK") deleting = h }) { HoldingRow(h) }
+                        Box(Modifier.clickable { if (h.assetType == "GOLD" || h.assetType == "SILVER" || h.assetType == "CRYPTO" || h.assetType == "US_STOCK" || h.source == "Manual") deleting = h }) { HoldingRow(h) }
                     }
                 }
             }
@@ -319,6 +342,8 @@ fun PortfolioScreen(
                         2 -> "No gold or silver added yet."
                         3 -> "No crypto added yet."
                         4 -> "No US stocks added yet."
+                        0 -> "No funds yet. Add one or import a CAS PDF."
+                        1 -> "No stocks yet. Add one or import a CAS PDF."
                         else -> "Nothing here yet. Import a CAS PDF."
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -456,6 +481,16 @@ fun PortfolioScreen(
         )
     }
 
+    addingManual?.let { type ->
+        ManualHoldingDialog(
+            isFund = type == "MF",
+            search = if (type == "MF") onSearchFunds else onSearchStocks,
+            notify = notify,
+            onDismiss = { addingManual = null },
+            onAdd = { match, units -> onAddManualHolding(type, match, units); addingManual = null }
+        )
+    }
+
     deleting?.let { h ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -525,4 +560,104 @@ private fun HoldingRow(holding: HoldingEntity) {
         }
         Text(money(holding.valueMinor), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
+}
+
+@Composable
+private fun ManualHoldingDialog(
+    isFund: Boolean,
+    search: suspend (String) -> Result<List<com.finvault.app.invest.InstrumentMatch>>,
+    notify: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onAdd: (com.finvault.app.invest.InstrumentMatch, Double) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var picked by remember { mutableStateOf<com.finvault.app.invest.InstrumentMatch?>(null) }
+    var results by remember { mutableStateOf<List<com.finvault.app.invest.InstrumentMatch>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var units by remember { mutableStateOf("") }
+    val unitsFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(picked) { if (picked != null) runCatching { unitsFocus.requestFocus() } }
+
+    androidx.compose.runtime.LaunchedEffect(query, picked) {
+        if (picked != null || query.trim().length < 2) { results = emptyList(); error = null; return@LaunchedEffect }
+        kotlinx.coroutines.delay(300)
+        searching = true
+        search(query).onSuccess { results = it; error = if (it.isEmpty()) "No match. Try another word." else null }
+            .onFailure { error = "Couldn't load the list. Check your internet." }
+        searching = false
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isFund) "Add mutual fund" else "Add stock") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val chosen = picked
+                if (chosen == null) {
+                    OutlinedTextField(
+                        value = query, onValueChange = { query = it }, singleLine = true,
+                        label = { Text(if (isFund) "Fund name, e.g. parag flexi direct" else "Symbol or name, e.g. TCS, Infosys") }
+                    )
+                    if (searching) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (isFund) "Searching AMFI funds…" else "Searching NSE stocks…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    error?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    Column(Modifier.heightIn(max = 280.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                        results.forEach { m ->
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { picked = m }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp)
+                            ) {
+                                Text(m.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                                Text(
+                                    (if (isFund) "NAV ₹" else "Close ₹") + formatDecimal(m.price, 2) + " · " + m.date,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(chosen.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { picked = null; units = "" }) { Text("Change") }
+                    }
+                    OutlinedTextField(
+                        value = units, onValueChange = { units = it }, singleLine = true,
+                        label = { Text(if (isFund) "Units (fractions allowed)" else "Number of shares") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.focusRequester(unitsFocus)
+                    )
+                    units.replace(",", "").toDoubleOrNull()?.takeIf { it > 0 }?.let { u ->
+                        Text(
+                            "Worth about ₹" + formatDecimal(u * chosen.price, 0, indian = true),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val chosen = picked
+                val u = units.replace(",", "").toDoubleOrNull()
+                when {
+                    chosen == null -> notify(if (isFund) "Pick a fund from the list" else "Pick a stock from the list")
+                    u == null || u <= 0 -> notify(if (isFund) "Enter the units you hold" else "Enter the number of shares")
+                    else -> onAdd(chosen, u)
+                }
+            }) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }

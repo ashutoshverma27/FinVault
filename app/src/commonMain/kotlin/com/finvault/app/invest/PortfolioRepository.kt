@@ -20,6 +20,8 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
+data class InstrumentMatch(val isin: String, val name: String, val price: Double, val date: String)
+
 data class CasImportResult(
     val mutualFunds: Int,
     val stocks: Int,
@@ -66,7 +68,7 @@ class PortfolioRepository {
             )
         }
         database.withTransaction {
-            holdings.map { it.assetType }.distinct().forEach { dao.deleteType(it) }
+            holdings.map { it.assetType }.distinct().forEach { dao.deleteImported(it) }
             dao.upsertAll(holdings)
         }
         // Bring prices up to today straight away; ignore network failures here.
@@ -77,6 +79,54 @@ class PortfolioRepository {
             stocks = stocks,
             unreadableStocks = (CasParser.stockIsinCount(text) - stocks).coerceAtLeast(0)
         )
+    }
+
+    private var fundList: Map<String, Quote>? = null
+    private var stockList: Map<String, Quote>? = null
+
+    /** Funds (AMFI, all plans/options) whose name contains every word of [query]. */
+    suspend fun searchFunds(query: String): List<InstrumentMatch> = withContext(Dispatchers.IO) {
+        val all = fundList ?: AmfiNav.fetch().also { fundList = it }
+        search(all, query)
+    }
+
+    /** NSE-listed stocks / ETFs matching a symbol or company name. */
+    suspend fun searchStocks(query: String): List<InstrumentMatch> = withContext(Dispatchers.IO) {
+        val all = stockList ?: NseBhavcopy.fetchLatest().also { stockList = it }
+        search(all, query)
+    }
+
+    private fun search(all: Map<String, Quote>, query: String): List<InstrumentMatch> {
+        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return emptyList()
+        return all.entries.asSequence()
+            .filter { (_, q) -> q.name != null && words.all { q.name.lowercase().contains(it) } }
+            .map { (isin, q) -> InstrumentMatch(isin, q.name!!, q.price, q.date) }
+            .distinctBy { it.name }
+            .sortedWith(compareBy({ !it.name.lowercase().startsWith(words.first()) }, { it.name.length }))
+            .take(20)
+            .toList()
+    }
+
+    /**
+     * Adds a mutual fund ([assetType] "MF") or stock ("STOCK") by hand. Adding one you already
+     * hold adds to its units. Prices update with the others; a CAS import keeps manual holdings.
+     */
+    suspend fun addManualHolding(assetType: String, match: InstrumentMatch, units: Double) = withContext(Dispatchers.IO) {
+        require(assetType == "MF" || assetType == "STOCK")
+        require(units > 0) { if (assetType == "MF") "Enter the units you hold." else "Enter the number of shares." }
+        val id = "${assetType}_${match.isin}"
+        val existing = dao.get(id)
+        dao.upsertAll(listOf(HoldingEntity(
+            id = id,
+            isin = match.isin,
+            name = existing?.name ?: match.name,
+            assetType = assetType,
+            units = (existing?.units ?: 0.0) + units,
+            price = match.price,
+            priceDate = match.date,
+            source = existing?.source ?: "Manual"
+        )))
     }
 
     /**

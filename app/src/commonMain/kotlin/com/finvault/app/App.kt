@@ -384,6 +384,14 @@ fun FinVaultApp(
                             }
                         },
                         onDeleteHolding = { portfolioViewModel.deleteHolding(it.id) },
+                        onSearchFunds = portfolioViewModel::searchFunds,
+                        onSearchStocks = portfolioViewModel::searchStocks,
+                        onAddManualHolding = { type, match, units ->
+                            portfolioViewModel.addManualHolding(type, match, units) { result ->
+                                result.onSuccess { notify("Added ${match.name.substringBefore(" - ").take(40)}") }
+                                    .onFailure { notify(it.message ?: "Could not add") }
+                            }
+                        },
                         onLiveMetalRefresh = portfolioViewModel::refreshMetalsQuietly,
                         onLiveCryptoRefresh = portfolioViewModel::refreshCryptoQuietly,
                         onLiveUsRefresh = portfolioViewModel::refreshUsQuietly,

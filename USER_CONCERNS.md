@@ -109,6 +109,12 @@ under the right section, with the enforcing code location. Update existing lines
   **Stocks**; an ETF fund-of-funds is still an MF. ETFs imported earlier are moved to Stocks.
   — `CasParser.isEtf`, `PortfolioRepository.moveEtfsToStocks`, `PortfolioScreen`
 
+- v1 is manual-first: users can **add mutual funds and stocks by hand** (MF tab "Add fund": search AMFI by name +
+  units; Stocks tab "Add stock": search NSE by symbol/name + shares), valued at the latest NAV / close and refreshed with
+  other prices. Adding one already held adds units. CAS import keeps manual holdings (replaces only earlier imports; a
+  CAS row for the same ISIN overwrites it). Manual MF/stocks can be tapped to remove. — `PortfolioRepository.addManualHolding`,
+  `HoldingDao.deleteImported`, `PortfolioScreen.ManualHoldingDialog`
+
 ## Housekeeping
 - Balance adjustments ("Set balance" / "Match bank") are bookkeeping only. They never appear in Activity,
   Recent, Insights lists or any transaction list, and are never income or spending.

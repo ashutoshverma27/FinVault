@@ -195,6 +195,13 @@ interface HoldingDao {
     @Query("DELETE FROM holdings WHERE assetType = :assetType")
     suspend fun deleteType(assetType: String)
 
+    /** CAS re-import: drop earlier imports of this type, keep what the user added by hand. */
+    @Query("DELETE FROM holdings WHERE assetType = :assetType AND source != 'Manual'")
+    suspend fun deleteImported(assetType: String)
+
+    @Query("SELECT * FROM holdings WHERE id = :id")
+    suspend fun get(id: String): HoldingEntity?
+
     @Query("UPDATE holdings SET price = :price, priceDate = :priceDate, name = :name, updatedAt = :now WHERE id = :id")
     suspend fun updatePrice(id: String, price: Double, priceDate: String, name: String, now: Long = com.finvault.app.platform.nowMillis()): Int
 }
