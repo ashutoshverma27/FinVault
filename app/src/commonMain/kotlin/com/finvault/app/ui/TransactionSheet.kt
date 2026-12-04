@@ -106,35 +106,23 @@ fun TransactionSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .imePadding()
-        ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(16.dp))
-            header?.let {
-                it()
-                Spacer(Modifier.height(16.dp))
-            }
-            TransactionForm(
-                draft = draft,
-                accounts = accounts,
-                submitLabel = submitLabel,
-                onSubmit = onSubmit,
-                secondaryAction = secondaryAction,
-                autoFocusAmount = autoFocusAmount
-            )
-            Spacer(Modifier.height(20.dp))
-        }
+        TransactionForm(
+            title = title,
+            header = header,
+            draft = draft,
+            accounts = accounts,
+            submitLabel = submitLabel,
+            onSubmit = onSubmit,
+            secondaryAction = secondaryAction,
+            autoFocusAmount = autoFocusAmount
+        )
     }
 }
 
 @Composable
 private fun TransactionForm(
+    title: String,
+    header: (@Composable () -> Unit)?,
     draft: TransactionDraft,
     accounts: List<AccountEntity>,
     submitLabel: String,
@@ -143,7 +131,7 @@ private fun TransactionForm(
     autoFocusAmount: Boolean
 ) {
     var type by remember { mutableStateOf(draft.type) }
-    var title by remember { mutableStateOf(draft.title) }
+    var description by remember { mutableStateOf(draft.title) }
     var amount by remember { mutableStateOf(draft.amountMinor?.let(::amountForInput).orEmpty()) }
     var note by remember { mutableStateOf(draft.note) }
     var fromAccountId by remember { mutableStateOf(draft.fromAccountId) }
@@ -175,7 +163,13 @@ private fun TransactionForm(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+    Column(
+        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        header?.invoke()
 
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             val options = TransactionCommand.Type.entries
@@ -240,8 +234,8 @@ private fun TransactionForm(
         )
 
         OutlinedTextField(
-            value = title,
-            onValueChange = { title = it; error = null },
+            value = description,
+            onValueChange = { description = it; error = null },
             label = { Text("Description") },
             placeholder = { Text("e.g. Groceries, Rent, Salary") },
             singleLine = true,
@@ -309,6 +303,15 @@ private fun TransactionForm(
             modifier = Modifier.fillMaxWidth()
         )
 
+        Spacer(Modifier.height(4.dp))
+    }
+
+    // Pinned under the scrolling form (and above the keyboard), so Save is always in reach.
+    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Column(
+        Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         error?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -341,7 +344,7 @@ private fun TransactionForm(
                             error = "Enter a valid amount (up to 2 decimal places)."
                             return@Button
                         }
-                        title.isBlank() -> {
+                        description.isBlank() -> {
                             error = "Add a short description."
                             return@Button
                         }
@@ -352,22 +355,22 @@ private fun TransactionForm(
                     }
                     val command = when (type) {
                         TransactionCommand.Type.EXPENSE -> TransactionCommand(
-                            title = title.trim(), amountMinor = minor!!, type = type,
+                            title = description.trim(), amountMinor = minor!!, type = type,
                             fromAccountId = fromAccountId, categoryAccountId = expenseCategoryId,
                             note = note, occurredAt = occurredAt
                         )
                         TransactionCommand.Type.INCOME -> TransactionCommand(
-                            title = title.trim(), amountMinor = minor!!, type = type,
+                            title = description.trim(), amountMinor = minor!!, type = type,
                             toAccountId = fromAccountId, categoryAccountId = incomeCategoryId,
                             note = note, occurredAt = occurredAt
                         )
                         TransactionCommand.Type.TRANSFER -> TransactionCommand(
-                            title = title.trim(), amountMinor = minor!!, type = type,
+                            title = description.trim(), amountMinor = minor!!, type = type,
                             fromAccountId = fromAccountId, toAccountId = toAccountId,
                             note = note, occurredAt = occurredAt
                         )
                         TransactionCommand.Type.REFUND -> TransactionCommand(
-                            title = title.trim(), amountMinor = minor!!, type = type,
+                            title = description.trim(), amountMinor = minor!!, type = type,
                             toAccountId = fromAccountId, categoryAccountId = expenseCategoryId,
                             note = note, occurredAt = occurredAt
                         )
@@ -382,6 +385,7 @@ private fun TransactionForm(
                 Text(if (saving) "Saving…" else submitLabel, fontWeight = FontWeight.SemiBold)
             }
         }
+    }
     }
 
     if (showDatePicker) {
@@ -410,11 +414,16 @@ private fun ChipGroup(
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
+        // One swipeable row instead of many wrapped rows; starts with the selected chip in view.
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState(
+            initialFirstVisibleItemIndex = options.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+        )
+        androidx.compose.foundation.lazy.LazyRow(
+            state = listState,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            options.forEach { option ->
+            items(options.size, key = { options[it].id }) { index ->
+                val option = options[index]
                 val visual = visualFor(option.id)
                 FilterChip(
                     selected = option.id == selectedId,
