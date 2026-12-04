@@ -66,7 +66,9 @@ fun HomeScreen(
     /** Answer for a possible account: true = mine, false = not mine. */
     onAccountMine: (accountId: String, mine: Boolean) -> Unit = { _, _ -> },
     /** Card dues, the same figures the Cards tab shows. */
-    health: Map<String, com.finvault.app.data.local.AccountHealth> = emptyMap()
+    health: Map<String, com.finvault.app.data.local.AccountHealth> = emptyMap(),
+    /** Category breakdown for the current month. */
+    categories: List<com.finvault.app.data.local.MonthlyCategoryTotal> = emptyList()
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -85,7 +87,7 @@ fun HomeScreen(
             item { SmsReviewBanner(pendingSmsCount, onOpenSms) }
         }
 
-        item { ThisMonthCard(monthSummary, onOpenInsights) }
+        item { ThisMonthCard(monthSummary, categories, onOpenInsights) }
 
         item { SectionHeader("Accounts · tap to set balance") }
         item { AccountsRow(balances, health, onAccountClick) }
@@ -303,7 +305,11 @@ private fun SmsReviewBanner(count: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ThisMonthCard(summary: MonthlySummary, onClick: () -> Unit) {
+private fun ThisMonthCard(
+    summary: MonthlySummary,
+    categories: List<com.finvault.app.data.local.MonthlyCategoryTotal>,
+    onClick: () -> Unit
+) {
     FvCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("THIS MONTH", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -318,38 +324,20 @@ private fun ThisMonthCard(summary: MonthlySummary, onClick: () -> Unit) {
             )
         }
         Spacer(Modifier.height(14.dp))
-        Row {
-            Column(Modifier.weight(1f)) {
-                Text("Spent", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(money(summary.expenseMinor), style = MaterialTheme.typography.headlineSmall, color = FvColors.Expense)
-            }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                Text("Earned", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(money(summary.incomeMinor), style = MaterialTheme.typography.headlineSmall, color = FvColors.Income)
-            }
-        }
-        if (summary.expenseMinor > 0L || summary.investmentMinor > 0L) {
-            Spacer(Modifier.height(14.dp))
-            SpendingRing(
+        if (summary.incomeMinor == 0L && summary.expenseMinor <= 0L && summary.investmentMinor <= 0L) {
+            Text(
+                "Nothing recorded yet this month.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            MonthBreakdown(
                 incomeMinor = summary.incomeMinor,
                 expenseMinor = summary.expenseMinor,
                 investmentMinor = summary.investmentMinor,
-                modifier = Modifier
-                    .size(80.dp)
-                    .align(Alignment.CenterHorizontally)
+                categories = categories
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            when {
-                summary.incomeMinor == 0L && summary.expenseMinor == 0L -> "Nothing recorded yet this month."
-                summary.incomeMinor == 0L -> "No income recorded this month."
-                summary.expenseMinor + summary.investmentMinor >= summary.incomeMinor -> "You've spent or invested more than you earned this month."
-                else -> "You've spent/invested ${( (summary.expenseMinor + summary.investmentMinor).toFloat() / summary.incomeMinor.toFloat() * 100 ).toInt()}% of this month's income."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
 
     }
 }

@@ -180,6 +180,21 @@ fun FinVaultApp(
         )
     }
 
+    val currentMonthCategories = remember(transactions) {
+        val now = currentYearMonth()
+        val inMonth = transactions.filter { it.occurredAt.toLocalDate().let { d -> YearMonth(d.year, d.month) } == now }
+        inMonth
+            .filter { it.type == "EXPENSE" || it.type == "REFUND" }
+            .groupBy { it.categoryId to (it.categoryName ?: "Uncategorised") }
+            .map { (key, txs) ->
+                val (catId, catName) = key
+                val amount = txs.sumOf { if (it.type == "REFUND") -it.amountMinor else it.amountMinor }
+                com.finvault.app.data.local.MonthlyCategoryTotal(catId, catName, amount)
+            }
+            .filter { it.amountMinor > 0 }
+            .sortedByDescending { it.amountMinor }
+    }
+
     val ignoreSms: (SmsObservationEntity) -> Unit = { item ->
         viewModel.ignoreSms(item.id) { result ->
             result.onSuccess {
@@ -290,7 +305,8 @@ fun FinVaultApp(
                         onTransactionClick = { selectedTransaction = it },
                         onAccountClick = { balanceAccount = it },
                         onAccountMine = viewModel::setAccountMine,
-                        health = accountHealth
+                        health = accountHealth,
+                        categories = currentMonthCategories
                     )
 
                     "INSIGHTS_TRANSACTIONS" -> ActivityScreen(

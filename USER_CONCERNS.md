@@ -73,7 +73,10 @@ under the right section, with the enforcing code location. Update existing lines
 - Amounts never wrap onto a second line. Big figures shrink to fit (`FitText` in `ui/Components.kt`),
   used for the Insights spent / income / invested / left figures and the Cards header totals.
   Row amounts stay on one line.
-- Home "This Month" card uses `SpendingRing` to visualize monthly spent, invested and remaining income segments; ring is hidden if there is 0 expense and 0 investment. — `HomeScreen.ThisMonthCard`, `Components.SpendingRing`
+- Home "This month": one ring = income split into **Spent (coral) / Invested (purple) / Left (mint)**, centre shows
+  "₹X left" ("−₹X over" in coral if more went out; "₹X out" with no income). Side legend: amount + % each, "of ₹income
+  earned". Below: **every spend category** in one stacked bar with a wrapping legend (nothing cut off, no scrolling).
+  Category colours never go in the ring (Housing = Invested purple). — `HomeScreen.ThisMonthCard`, `Components.MonthBreakdown`
 - Inbox source rows: the button ("Go live" / "Sync" / "Connect") and the Live / Periodic pill sit on the
   title line, and the subtitle ("Scanning… N checked · M found") uses the full width below it. Buttons,
   pills and "Mark all checked" never wrap. — `SmsScreen.SourceRow`, `Pill`

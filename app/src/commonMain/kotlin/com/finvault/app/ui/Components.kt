@@ -1,8 +1,14 @@
 package com.finvault.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
@@ -402,135 +408,147 @@ fun ProgressTrack(
     }
 }
 
+private data class RingPart(val amountMinor: Long, val color: Color)
+
+private fun percentOf(part: Long, whole: Long): String =
+    if (whole <= 0L) "" else "${kotlin.math.round(part.toDouble() / whole * 100).toInt()}%"
+
+/**
+ * This month in one ring: Spent, Invested and Left as shares of income (or of what went out
+ * when there's no income / more went out than came in), a side legend, and a stacked bar of
+ * where the spending went.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun SpendingRing(
+fun MonthBreakdown(
     incomeMinor: Long,
     expenseMinor: Long,
     investmentMinor: Long,
-    modifier: Modifier = Modifier,
-    strokeWidth: Dp = 8.dp
+    categories: List<com.finvault.app.data.local.MonthlyCategoryTotal>,
+    ringSize: Dp = 118.dp,
+    strokeWidth: Dp = 12.dp
 ) {
-    if (expenseMinor <= 0L && investmentMinor <= 0L) return
-
+    val spent = expenseMinor.coerceAtLeast(0L)
+    val invested = investmentMinor.coerceAtLeast(0L)
+    val out = spent + invested
+    val left = incomeMinor - out
+    val base = if (incomeMinor > 0L) incomeMinor else out
+    val parts = listOf(
+        RingPart(spent, FvColors.Expense),
+        RingPart(invested, FvColors.Invest),
+        RingPart(left.coerceAtLeast(0L), FvColors.Income)
+    ).filter { it.amountMinor > 0L }
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val expenseColor = FvColors.Expense
-    val investColor = FvColors.Invest
-    val unspentColor = FvColors.Mint
 
-    val totalSpent = (expenseMinor + investmentMinor).coerceAtLeast(0L)
-    val pct = if (incomeMinor > 0L) ((totalSpent.toFloat() / incomeMinor.toFloat()) * 100).toInt() else null
-
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidthPx = strokeWidth.toPx()
-            val arcSize = Size(size.width - strokeWidthPx, size.height - strokeWidthPx)
-            val topLeft = Offset(strokeWidthPx / 2f, strokeWidthPx / 2f)
-
-            // Draw track
-            drawArc(
-                color = trackColor,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokeWidthPx)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(ringSize), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = strokeWidth.toPx()
+                val arcSize = Size(size.width - w, size.height - w)
+                val topLeft = Offset(w / 2f, w / 2f)
+                drawArc(trackColor, 0f, 360f, false, topLeft, arcSize, style = Stroke(w))
+                val total = parts.sumOf { it.amountMinor }.toFloat()
+                val gap = if (parts.size > 1) 3f else 0f
+                var start = -90f
+                parts.forEach { part ->
+                    val sweep = part.amountMinor / total * 360f
+                    drawArc(
+                        part.color, start + gap / 2f, (sweep - gap).coerceAtLeast(1.5f), false,
+                        topLeft, arcSize, style = Stroke(w, cap = StrokeCap.Butt)
+                    )
+                    start += sweep
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val (value, label, color) = when {
+                    incomeMinor <= 0L -> Triple(money(out, compact = true), "out", MaterialTheme.colorScheme.onSurface)
+                    left < 0L -> Triple("−" + money(-left, compact = true), "over", FvColors.Expense)
+                    else -> Triple(money(left, compact = true), "left", MaterialTheme.colorScheme.onSurface)
+                }
+                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
+            LegendLine(FvColors.Expense, "Spent", money(spent), percentOf(spent, base))
+            LegendLine(FvColors.Invest, "Invested", money(invested), percentOf(invested, base))
+            when {
+                incomeMinor > 0L && left >= 0L -> LegendLine(FvColors.Income, "Left", money(left), percentOf(left, base))
+                incomeMinor > 0L -> LegendLine(null, "Over by", money(-left), "", FvColors.Expense)
+            }
+            HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Text(
+                if (incomeMinor > 0L) "of ${money(incomeMinor)} earned" else "No income recorded yet",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
             )
+        }
+    }
 
-            if (incomeMinor > 0L) {
-                val denominator = maxOf(incomeMinor, totalSpent).toFloat()
-                val expenseSweep = (expenseMinor.coerceAtLeast(0L).toFloat() / denominator) * 360f
-                val investSweep = (investmentMinor.coerceAtLeast(0L).toFloat() / denominator) * 360f
-                val unspentSweep = (maxOf(0L, incomeMinor - totalSpent).toFloat() / denominator) * 360f
-
-                var startAngle = -90f
-
-                if (expenseSweep > 0f) {
-                    drawArc(
-                        color = expenseColor,
-                        startAngle = startAngle,
-                        sweepAngle = expenseSweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
-                    )
-                    startAngle += expenseSweep
-                }
-
-                if (investSweep > 0f) {
-                    drawArc(
-                        color = investColor,
-                        startAngle = startAngle,
-                        sweepAngle = investSweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
-                    )
-                    startAngle += investSweep
-                }
-
-                if (unspentSweep > 0f) {
-                    drawArc(
-                        color = unspentColor,
-                        startAngle = startAngle,
-                        sweepAngle = unspentSweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
-                    )
-                }
-            } else if (totalSpent > 0L) {
-                val expenseSweep = (expenseMinor.coerceAtLeast(0L).toFloat() / totalSpent.toFloat()) * 360f
-                val investSweep = (investmentMinor.coerceAtLeast(0L).toFloat() / totalSpent.toFloat()) * 360f
-
-                var startAngle = -90f
-
-                if (expenseSweep > 0f) {
-                    drawArc(
-                        color = expenseColor,
-                        startAngle = startAngle,
-                        sweepAngle = expenseSweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
-                    )
-                    startAngle += expenseSweep
-                }
-
-                if (investSweep > 0f) {
-                    drawArc(
-                        color = investColor,
-                        startAngle = startAngle,
-                        sweepAngle = investSweep,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeWidthPx, cap = StrokeCap.Butt)
+    val spentOn = categories.filter { it.amountMinor > 0L }.sortedByDescending { it.amountMinor }
+    if (spentOn.isNotEmpty()) {
+        HorizontalDivider(Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            "SPENT ON", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 14.dp, bottom = 8.dp)
+        )
+        val total = spentOn.sumOf { it.amountMinor }.toFloat()
+        Row(
+            Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            spentOn.forEach { cat ->
+                Box(
+                    Modifier
+                        .weight(maxOf(cat.amountMinor / total, 0.015f))
+                        .fillMaxHeight()
+                        .background(categoryVisual(cat.categoryId).color)
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            spentOn.forEach { cat ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(categoryVisual(cat.categoryId).color))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "${cat.categoryName} ${money(cat.amountMinor, compact = true)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, softWrap = false
                     )
                 }
             }
         }
-
-        if (pct != null) {
-            Text(
-                text = "$pct%",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (pct > 100) FvColors.Expense else MaterialTheme.colorScheme.onSurface
-            )
-        }
     }
 }
 
+@Composable
+private fun LegendLine(dot: Color?, label: String, amount: String, percent: String, textColor: Color? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(9.dp).clip(CircleShape).background(dot ?: Color.Transparent))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label, style = MaterialTheme.typography.bodyMedium,
+            color = textColor ?: MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1
+        )
+        Text(
+            amount, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            color = textColor ?: MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false
+        )
+        Text(
+            percent, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(38.dp), maxLines = 1
+        )
+    }
+}
 
-/** One-line text that shrinks (down to [minSize]) instead of wrapping, e.g. big amounts. */
 @Composable
 fun FitText(
     text: String,
