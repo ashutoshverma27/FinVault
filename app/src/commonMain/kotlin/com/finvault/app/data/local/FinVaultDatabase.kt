@@ -26,7 +26,7 @@ import kotlinx.coroutines.IO
         CardStatementEntity::class,
         CardEntity::class
     ],
-    version = 8,
+    version = FinVaultDatabase.VERSION,
     exportSchema = true
 )
 @ConstructedBy(FinVaultDatabaseConstructor::class)
@@ -48,6 +48,8 @@ abstract class FinVaultDatabase : RoomDatabase() {
     abstract fun cardDao(): CardDao
 
     companion object {
+        const val VERSION = 8
+
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(connection: SQLiteConnection) {

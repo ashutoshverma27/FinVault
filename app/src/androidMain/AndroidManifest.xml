@@ -4,6 +4,10 @@
 
     <!-- AMFI NAV, NSE closing prices, metal / crypto / US stock prices. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Local backup to Documents/FinVault on Android 9 and older (newer versions need no permission). -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE"
         tools:node="remove" />

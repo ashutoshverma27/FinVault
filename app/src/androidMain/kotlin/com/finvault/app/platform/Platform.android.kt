@@ -51,3 +51,41 @@ actual fun rememberPdfPicker(onPicked: (ByteArray?) -> Unit): () -> Unit {
     }
     return { launcher.launch(arrayOf("application/pdf")) }
 }
+
+@Composable
+actual fun rememberBackupPicker(onPicked: (ByteArray?) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(OpenInBackupFolder()) { uri ->
+        onPicked(uri?.let { runCatching { context.contentResolver.openInputStream(it)?.use { s -> s.readBytes() } }.getOrNull() })
+    }
+    return { launcher.launch(arrayOf("*/*")) }
+}
+
+/** System file picker that opens in Documents/FinVault where the backups are. */
+private class OpenInBackupFolder : ActivityResultContracts.OpenDocument() {
+    override fun createIntent(context: Context, input: Array<String>): android.content.Intent =
+        super.createIntent(context, input).putExtra(
+            android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+            android.provider.DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents",
+                "primary:" + android.os.Environment.DIRECTORY_DOCUMENTS + "/FinVault"
+            )
+        )
+}
+
+@Composable
+actual fun rememberBackupPermission(): ((Boolean) -> Unit) -> Unit {
+    val context = LocalContext.current
+    val pending = androidx.compose.runtime.remember { arrayOfNulls<(Boolean) -> Unit>(1) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        pending[0]?.invoke(granted)
+        pending[0] = null
+    }
+    return { callback ->
+        val permission = android.Manifest.permission.WRITE_EXTERNAL_STORAGE
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q ||
+            androidx.core.content.ContextCompat.checkSelfPermission(context, permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) callback(true)
+        else { pending[0] = callback; launcher.launch(permission) }
+    }
+}

@@ -20,6 +20,7 @@ import platform.PDFKit.PDFDocument
 import platform.UIKit.UIApplication
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
+import platform.UniformTypeIdentifiers.UTTypeData
 import platform.UniformTypeIdentifiers.UTTypePDF
 import platform.darwin.NSObject
 import platform.posix.memcpy
@@ -58,11 +59,21 @@ actual fun pdfText(bytes: ByteArray, password: String): String {
 }
 
 @Composable
-actual fun rememberPdfPicker(onPicked: (ByteArray?) -> Unit): () -> Unit {
+actual fun rememberPdfPicker(onPicked: (ByteArray?) -> Unit): () -> Unit = rememberDocumentPicker(listOf(UTTypePDF), onPicked)
+
+@Composable
+actual fun rememberBackupPicker(onPicked: (ByteArray?) -> Unit): () -> Unit = rememberDocumentPicker(listOf(UTTypeData), onPicked)
+
+/** iOS needs no storage permission (local backup isn't offered there yet). */
+@Composable
+actual fun rememberBackupPermission(): ((Boolean) -> Unit) -> Unit = { it(true) }
+
+@Composable
+private fun rememberDocumentPicker(types: List<*>, onPicked: (ByteArray?) -> Unit): () -> Unit {
     val delegate = remember { PdfPickerDelegate() }
     delegate.onPicked = onPicked
     return {
-        val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypePDF), asCopy = true)
+        val picker = UIDocumentPickerViewController(forOpeningContentTypes = types, asCopy = true)
         picker.delegate = delegate
         UIApplication.sharedApplication.keyWindow?.rootViewController
             ?.presentViewController(picker, animated = true, completion = null)

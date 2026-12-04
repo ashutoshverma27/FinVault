@@ -32,6 +32,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        com.finvault.app.backup.LocalBackupWorker.runIfDue(this)
+    }
+
     override fun onStart() {
         super.onStart()
         if (!Features.AUTO_IMPORT) return

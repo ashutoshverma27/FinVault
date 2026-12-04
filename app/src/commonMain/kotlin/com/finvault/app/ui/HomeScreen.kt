@@ -68,7 +68,9 @@ fun HomeScreen(
     /** Card dues, the same figures the Cards tab shows. */
     health: Map<String, com.finvault.app.data.local.AccountHealth> = emptyMap(),
     /** Category breakdown for the current month. */
-    categories: List<com.finvault.app.data.local.MonthlyCategoryTotal> = emptyList()
+    categories: List<com.finvault.app.data.local.MonthlyCategoryTotal> = emptyList(),
+    /** One-time card (local backup restore / setup), shown under the greeting. */
+    topCard: (@Composable () -> Unit)? = null
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -81,6 +83,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item { Greeting() }
+        if (topCard != null) item { topCard() }
         item { NetWorthCard(balances, holdingsValueMinor) }
 
         if (pendingSmsCount > 0) {

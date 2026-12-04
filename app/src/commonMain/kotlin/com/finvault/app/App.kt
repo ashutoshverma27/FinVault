@@ -126,6 +126,11 @@ fun FinVaultApp(
     val autoPostedSmsCount by viewModel.autoPostedSmsCount.collectAsStateWithLifecycle()
     val smsBadgeCount = if (Features.AUTO_IMPORT) pendingSmsCount + autoPostedSmsCount else 0
 
+    val backupOffer by com.finvault.app.backup.LocalBackup.offer.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(transactions.size, holdings.size, accounts.size) {
+        com.finvault.app.backup.LocalBackup.refresh()
+    }
+
     val month by monthlyViewModel.selectedMonth.collectAsStateWithLifecycle()
     val summary by monthlyViewModel.summary.collectAsStateWithLifecycle()
     val categories by monthlyViewModel.categories.collectAsStateWithLifecycle()
@@ -294,6 +299,11 @@ fun FinVaultApp(
                                 ?.let { b.copy(balanceMinor = it) } ?: b
                         },
                         recent = transactions,
+                        topCard = when (backupOffer) {
+                            com.finvault.app.backup.LocalBackup.Offer.RESTORE -> { { com.finvault.app.ui.RestoreBackupCard { notify(it) } } }
+                            com.finvault.app.backup.LocalBackup.Offer.SETUP -> { { com.finvault.app.ui.BackupSetupCard { notify(it) } } }
+                            com.finvault.app.backup.LocalBackup.Offer.NONE -> null
+                        },
                         monthSummary = currentMonthSummary,
                         pendingSmsCount = smsBadgeCount,
                         contentPadding = padding,

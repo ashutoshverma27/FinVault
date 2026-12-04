@@ -30,7 +30,23 @@ interface PlatformHooks {
     fun gmailConnect() {}
     fun gmailSyncNow() {}
     fun gmailDisconnect() {}
+
+    /** Local backup file in the phone's shared Documents/FinVault folder (survives uninstall). */
+    fun localBackupSupported(): Boolean = false
+    fun localBackupEnabled(): Boolean = false
+    /** Saves the password (wrapped by the device key store) and writes the first backup. */
+    suspend fun enableLocalBackup(password: String): Result<Unit> = Result.failure(UnsupportedOperationException())
+    /** Replaces all data with the backup and restarts the app. */
+    suspend fun restoreLocalBackup(file: ByteArray, password: String): Result<Unit> = Result.failure(UnsupportedOperationException())
 }
+
+/** Opens the system picker in Documents/FinVault for a backup file; null if cancelled. */
+@Composable
+expect fun rememberBackupPicker(onPicked: (ByteArray?) -> Unit): () -> Unit
+
+/** Asks for storage access where the OS needs it (Android 9 and older); calls back with the result. */
+@Composable
+expect fun rememberBackupPermission(): ((Boolean) -> Unit) -> Unit
 
 object Platform {
     var hooks: PlatformHooks = object : PlatformHooks {}

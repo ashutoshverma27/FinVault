@@ -28,6 +28,12 @@ class FinVaultApplication : Application() {
                 GmailSyncWorker.cancel(app)
                 GmailSync.disconnect(app)
             }
+            override fun localBackupSupported() = true
+            override fun localBackupEnabled() = com.finvault.app.backup.LocalBackupStore.isEnabled(app)
+            override suspend fun enableLocalBackup(password: String) =
+                com.finvault.app.backup.LocalBackupStore.enable(app, password)
+            override suspend fun restoreLocalBackup(file: ByteArray, password: String) =
+                com.finvault.app.backup.LocalBackupStore.restore(app, file, password)
         }
     }
 }
