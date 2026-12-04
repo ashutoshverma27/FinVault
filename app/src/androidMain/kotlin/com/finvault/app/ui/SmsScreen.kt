@@ -456,6 +456,7 @@ private fun PrivacyPoint(icon: ImageVector, text: String) {
     }
 }
 
+@Suppress("RememberReturnType")
 @Composable
 private fun SmsReviewCard(
     item: SmsObservationEntity,
@@ -466,7 +467,7 @@ private fun SmsReviewCard(
     onIgnore: () -> Unit
 ) {
     val details = remember(item.id, item.body) { smsDetails(item) }
-    val draft = remember(item, details) { smsDraft(item, details) }
+    val draft = remember(item.id, item.body) { smsDraft(item, details) }
     var expanded by rememberSaveable(item.id) { mutableStateOf(false) }
 
     val typeLabel = when (draft.type) {

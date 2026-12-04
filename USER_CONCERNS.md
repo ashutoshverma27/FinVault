@@ -153,3 +153,4 @@ under the right section, with the enforcing code location. Update existing lines
   `app/src/commonMain`; only SMS / Gmail / workers and small platform bits are per platform (`androidMain`, `iosMain`).
   Same features and UI on both; SMS reading is Android-only (iOS has no API). — `App.kt`, `platform/Platform.kt`
 - Fund/stock search results looked like a plain paragraph with no separation. Results are now grouped per fund in cards (name once), one row per plan with coloured Direct/Regular and Growth/IDCW tags and NAV/date on the right. — `ui/PortfolioScreen.kt` (`SearchGroup`, `SearchRow`, `planTags`)
+- Release readiness: finance data must never leave the phone through Android backup or device-to-device transfer (Android 12+ ignores allowBackup for D2D). — `androidMain/AndroidManifest.xml` (`dataExtractionRules`, `fullBackupContent`), `androidMain/res/xml/data_extraction_rules.xml`
