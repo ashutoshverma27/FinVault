@@ -152,3 +152,4 @@ under the right section, with the enforcing code location. Update existing lines
 - One codebase: Kotlin Multiplatform + Compose Multiplatform. All screens, logic, DB (Room KMP) and price fetching live in
   `app/src/commonMain`; only SMS / Gmail / workers and small platform bits are per platform (`androidMain`, `iosMain`).
   Same features and UI on both; SMS reading is Android-only (iOS has no API). — `App.kt`, `platform/Platform.kt`
+- Fund/stock search results looked like a plain paragraph with no separation. Results are now grouped per fund in cards (name once), one row per plan with coloured Direct/Regular and Growth/IDCW tags and NAV/date on the right. — `ui/PortfolioScreen.kt` (`SearchGroup`, `SearchRow`, `planTags`)

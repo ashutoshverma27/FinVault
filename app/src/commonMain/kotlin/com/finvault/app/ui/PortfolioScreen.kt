@@ -4,6 +4,7 @@ import com.finvault.app.platform.formatDecimal
 import com.finvault.app.platform.rememberPdfPicker
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.verticalScroll
@@ -618,18 +619,25 @@ private fun ManualHoldingDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Column(Modifier.heightIn(max = 280.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                        results.forEach { m ->
-                            Column(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { picked = m }
-                                    .padding(vertical = 8.dp, horizontal = 4.dp)
-                            ) {
-                                Text(m.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                                Text(
-                                    listOfNotNull(m.detail, (if (isFund) "NAV ₹" else "Close ₹") + formatDecimal(m.price, 2), m.date).joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                    Column(
+                        Modifier.heightIn(max = 360.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isFund) {
+                            results.groupBy { it.name.substringBefore(" - ").trim() }.forEach { (fund, plans) ->
+                                SearchGroup(fund) {
+                                    plans.forEachIndexed { i, m ->
+                                        if (i > 0) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        SearchRow(planTags(m), "₹" + formatDecimal(m.price, 2), m.date) { picked = m }
+                                    }
+                                }
+                            }
+                        } else {
+                            results.forEach { m ->
+                                val symbol = Regex("\\(([^)]+)\\)$").find(m.name)?.groupValues?.get(1)
+                                SearchGroup(m.name.substringBeforeLast(" (").ifBlank { m.name }) {
+                                    SearchRow(listOfNotNull(symbol?.let { it to FvColors.Blue }), "₹" + formatDecimal(m.price, 2), m.date) { picked = m }
+                                }
                             }
                         }
                     }
@@ -670,4 +678,69 @@ private fun ManualHoldingDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+/** Coloured tags for a fund plan: Direct / Regular and Growth / IDCW ("?" when inferred). */
+private fun planTags(m: com.finvault.app.invest.InstrumentMatch): List<Pair<String, androidx.compose.ui.graphics.Color>> {
+    val text = (m.name.substringAfter(" - ", "") + " " + (m.detail ?: "")).lowercase()
+    val likely = "likely" in text
+    val plan = when {
+        "direct" in text -> "Direct" + if (likely && "likely direct" in text) "?" else ""
+        "regular" in text -> "Regular" + if (likely && "likely regular" in text) "?" else ""
+        else -> null
+    }
+    val option = when {
+        Regex("idcw|dividend|payout|reinvest|income distribution").containsMatchIn(text) -> "IDCW"
+        "bonus" in text -> "Bonus"
+        "growth" in text -> "Growth"
+        else -> null
+    }
+    return listOfNotNull(
+        plan?.let { it to if (it.startsWith("Direct")) FvColors.Mint else FvColors.Slate },
+        option?.let { it to if (it == "Growth") FvColors.Blue else FvColors.Amber }
+    ).ifEmpty { listOf("Plan not listed" to FvColors.Slate) }
+}
+
+@Composable
+private fun SearchGroup(title: String, content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 2)
+        Spacer(Modifier.height(4.dp))
+        content()
+    }
+}
+
+@Composable
+private fun SearchRow(
+    tags: List<Pair<String, androidx.compose.ui.graphics.Color>>,
+    price: String,
+    date: String,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            tags.forEach { (label, color) ->
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color,
+                    maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(color.copy(alpha = 0.14f))
+                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                )
+            }
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(price, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
 }
