@@ -20,7 +20,19 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
-data class InstrumentMatch(val isin: String, val name: String, val price: Double, val date: String)
+data class InstrumentMatch(
+    val isin: String,
+    val name: String,
+    val price: Double,
+    val date: String,
+    /** Plan / option when the name doesn't include it, e.g. "Growth · likely Direct". */
+    val detail: String? = null
+)
+
+/** Fund name without " - Direct Plan - Growth" etc, so a fund's plans sort together. */
+private fun baseName(name: String) = name.substringBefore(" - ").trim().lowercase()
+
+private val OPTION_WORDS = Regex("idcw|dividend|payout|reinvest|bonus|income distribution")
 
 data class CasImportResult(
     val mutualFunds: Int,
@@ -81,30 +93,57 @@ class PortfolioRepository {
         )
     }
 
-    private var fundList: Map<String, Quote>? = null
+    private var funds: List<FundScheme>? = null
+    private var fundGroups: Map<Pair<String, Boolean>, List<FundScheme>> = emptyMap()
     private var stockList: Map<String, Quote>? = null
 
-    /** Funds (AMFI, all plans/options) whose name contains every word of [query]. */
+    /** Funds matching what the user typed, typos and short forms included. */
     suspend fun searchFunds(query: String): List<InstrumentMatch> = withContext(Dispatchers.IO) {
-        val all = fundList ?: AmfiNav.fetch().also { fundList = it }
-        search(all, query)
+        val all = funds ?: AmfiNav.parseSchemes(AmfiNav.fetchText()).also { list ->
+            funds = list
+            fundGroups = list.groupBy { it.name to it.growth }
+        }
+        all.asSequence()
+            .map { it to FuzzySearch.score(query, it.name) }
+            .filter { it.second > 0 }
+            .map { (s, score) -> Triple(s, score, fundVariant(s)) }
+            .sortedWith(
+                compareByDescending<Triple<FundScheme, Double, String?>> { it.second }
+                    .thenBy { baseName(it.first.name).length }
+                    .thenBy { baseName(it.first.name) }
+                    .thenBy { !it.first.growth || OPTION_WORDS.containsMatchIn(it.first.name.lowercase()) }
+                    .thenBy { "regular" in it.first.name.lowercase() || it.third?.contains("Regular") == true }
+                    .thenByDescending { it.first.nav }
+            )
+            .take(20)
+            .map { (s, _, variant) -> InstrumentMatch(s.isin, s.name, s.nav, s.date, variant) }
+            .toList()
+    }
+
+    /**
+     * Plan / option for AMFI rows whose name doesn't say it (about 40% of them). IDCW rows have
+     * a reinvestment ISIN; between a fund's two growth rows the Direct plan has the higher NAV.
+     */
+    private fun fundVariant(s: FundScheme): String? {
+        val n = s.name.lowercase()
+        val option = if (OPTION_WORDS.containsMatchIn(n) || "growth" in n) null else if (s.growth) "Growth" else "IDCW"
+        val plan = if ("direct" in n || "regular" in n) null else {
+            val siblings = fundGroups[s.name to s.growth].orEmpty()
+            if (siblings.size == 2) { if (s.nav >= siblings.maxOf { it.nav }) "likely Direct" else "likely Regular" } else null
+        }
+        return listOfNotNull(option, plan).joinToString(" · ").ifEmpty { null }
     }
 
     /** NSE-listed stocks / ETFs matching a symbol or company name. */
     suspend fun searchStocks(query: String): List<InstrumentMatch> = withContext(Dispatchers.IO) {
         val all = stockList ?: NseBhavcopy.fetchLatest().also { stockList = it }
-        search(all, query)
-    }
-
-    private fun search(all: Map<String, Quote>, query: String): List<InstrumentMatch> {
-        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return emptyList()
-        return all.entries.asSequence()
-            .filter { (_, q) -> q.name != null && words.all { q.name.lowercase().contains(it) } }
-            .map { (isin, q) -> InstrumentMatch(isin, q.name!!, q.price, q.date) }
-            .distinctBy { it.name }
-            .sortedWith(compareBy({ !it.name.lowercase().startsWith(words.first()) }, { it.name.length }))
+        all.entries.asSequence()
+            .filter { it.value.name != null }
+            .map { it to FuzzySearch.score(query, it.value.name!!) }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<Map.Entry<String, Quote>, Double>> { it.second }.thenBy { it.first.value.name!!.length })
             .take(20)
+            .map { (e, _) -> InstrumentMatch(e.key, e.value.name!!, e.value.price, e.value.date) }
             .toList()
     }
 
@@ -120,7 +159,7 @@ class PortfolioRepository {
         dao.upsertAll(listOf(HoldingEntity(
             id = id,
             isin = match.isin,
-            name = existing?.name ?: match.name,
+            name = existing?.name ?: (match.name + (match.detail?.let { " ($it)" } ?: "")),
             assetType = assetType,
             units = (existing?.units ?: 0.0) + units,
             price = match.price,
@@ -265,7 +304,7 @@ class PortfolioRepository {
         holdings.filter { it.assetType == "MF" || it.assetType == "STOCK" }.forEach { holding ->
             val quote = (if (holding.assetType == "MF") nav[holding.isin] ?: stocks[holding.isin] else stocks[holding.isin])
                 ?: return@forEach
-            dao.updatePrice(holding.id, quote.price, quote.date, quote.name ?: holding.name)
+            dao.updatePrice(holding.id, quote.price, quote.date, if (holding.source == "Manual") holding.name else quote.name ?: holding.name)
             priced++
         }
         prefs.putLong(KEY_LAST_REFRESH, nowMillis())

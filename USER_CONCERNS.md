@@ -114,6 +114,12 @@ under the right section, with the enforcing code location. Update existing lines
   other prices. Adding one already held adds units. CAS import keeps manual holdings (replaces only earlier imports; a
   CAS row for the same ISIN overwrites it). Manual MF/stocks can be tapped to remove. — `PortfolioRepository.addManualHolding`,
   `HoldingDao.deleteImported`, `PortfolioScreen.ManualHoldingDialog`
+- Fund / stock search suggests from the **full AMFI list (every fund) / NSE list** as you type and forgives typos,
+  spacing and short forms ("motiwal midcap", "hdfc smallcap", "ppfas", "icici bluechip"). Each AMFI row is its own
+  suggestion (never merge Direct/Regular or Growth/IDCW — their NAVs differ a lot); when AMFI's name omits the plan, show
+  "Growth/IDCW · likely Direct/Regular" (IDCW rows have a reinvest ISIN; Direct = higher NAV of the two). A fund's plans
+  stay together in the list; the chosen label is kept in the holding name on price refresh. — `FuzzySearch`,
+  `PortfolioRepository.searchFunds/fundVariant`, `AmfiNav.parseSchemes`
 
 ## Housekeeping
 - Balance adjustments ("Set balance" / "Match bank") are bookkeeping only. They never appear in Activity,

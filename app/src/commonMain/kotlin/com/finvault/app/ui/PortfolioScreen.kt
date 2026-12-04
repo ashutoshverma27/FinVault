@@ -597,7 +597,7 @@ private fun ManualHoldingDialog(
                 if (chosen == null) {
                     OutlinedTextField(
                         value = query, onValueChange = { query = it }, singleLine = true,
-                        label = { Text(if (isFund) "Fund name, e.g. parag flexi direct" else "Symbol or name, e.g. TCS, Infosys") }
+                        label = { Text(if (isFund) "Fund name, e.g. hdfc small cap" else "Symbol or name, e.g. TCS, Infosys") }
                     )
                     if (searching) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -611,6 +611,13 @@ private fun ManualHoldingDialog(
                         }
                     }
                     error?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (isFund && results.isNotEmpty()) {
+                        Text(
+                            "Pick the plan on your statement: Direct or Regular, Growth or IDCW. Direct plans have the higher NAV.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Column(Modifier.heightIn(max = 280.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                         results.forEach { m ->
                             Column(
@@ -619,7 +626,7 @@ private fun ManualHoldingDialog(
                             ) {
                                 Text(m.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                                 Text(
-                                    (if (isFund) "NAV ₹" else "Close ₹") + formatDecimal(m.price, 2) + " · " + m.date,
+                                    listOfNotNull(m.detail, (if (isFund) "NAV ₹" else "Close ₹") + formatDecimal(m.price, 2), m.date).joinToString(" · "),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -628,7 +635,10 @@ private fun ManualHoldingDialog(
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(chosen.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text(
+                            chosen.name + (chosen.detail?.let { "\n$it · NAV ₹" + formatDecimal(chosen.price, 2) } ?: ""),
+                            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)
+                        )
                         TextButton(onClick = { picked = null; units = "" }) { Text("Change") }
                     }
                     OutlinedTextField(

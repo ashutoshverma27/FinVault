@@ -44,8 +44,24 @@ object AmfiNav {
         return result
     }
 
-    suspend fun fetch(): Map<String, Quote> = parse(httpGet(URL_NAV_ALL).decodeToString())
+    suspend fun fetch(): Map<String, Quote> = parse(fetchText())
+
+    suspend fun fetchText(): String = httpGet(URL_NAV_ALL).decodeToString()
+
+    /** One entry per AMFI row (plan / option kept apart), for searching. */
+    fun parseSchemes(text: String): List<FundScheme> = text.lineSequence().mapNotNull { line ->
+        val parts = line.split(';').map { it.trim() }
+        if (parts.size < 6) return@mapNotNull null
+        val nav = parts[parts.size - 2].toDoubleOrNull() ?: return@mapNotNull null
+        val isin = listOf(parts[1], parts[2]).firstOrNull { it.length == 12 && it.startsWith("INF") } ?: return@mapNotNull null
+        val name = parts.subList(3, parts.size - 2).filter { it.isNotEmpty() && it != "-" }.distinct().joinToString(" - ")
+        if (name.isBlank()) return@mapNotNull null
+        // Growth options have one ISIN; IDCW options also have a reinvestment ISIN.
+        FundScheme(isin, name, nav, parts.last(), growth = parts[2].isEmpty() || parts[2] == "-")
+    }.toList()
 }
+
+data class FundScheme(val isin: String, val name: String, val nav: Double, val date: String, val growth: Boolean)
 
 /** NSE's daily equity bhavcopy (closing prices, with ISIN). */
 object NseBhavcopy {
