@@ -1,5 +1,6 @@
 package com.finvault.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -83,10 +84,10 @@ fun EpfSection(
                 Text(if (busy) "Reading…" else "Import passbook PDF")
             }
         }
-        Text(
-            "Download the passbook PDF from passbook.epfindia.gov.in. Employee and employer shares count in net worth; pension (EPS) doesn't, because it's paid as a monthly pension, not as a lump sum.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        HintList(
+            "Get the passbook PDF at passbook.epfindia.gov.in",
+            "Employee + employer share count in net worth",
+            "Pension (EPS) isn't counted, it's paid monthly"
         )
         if (accounts.isEmpty()) {
             Text("No EPF added yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -103,21 +104,13 @@ fun EpfSection(
                 EpfLine("Employer share", v.employerMinor, "counted")
                 if (v.interestMinor > 0) EpfLine("Interest (estimated)", v.interestMinor, "counted")
                 EpfLine("Pension (EPS)", v.pensionMinor, "not counted", dim = true)
-                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
                 val monthly = account.monthlyEmployeeMinor + account.monthlyEmployerMinor + account.monthlyPensionMinor
-                if (monthly > 0) {
-                    Text(
-                        "Monthly: ${money(account.monthlyEmployeeMinor)} + ${money(account.monthlyEmployerMinor)} + ${money(account.monthlyPensionMinor)} (EPS)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text(
-                    "As of ${account.asOfMillis.toLocalDate().shortLabel()} ${account.asOfMillis.toLocalDate().year}" +
-                            " · interest ${formatDecimal(account.rateBp / 100.0, 2, grouping = false)}%" +
-                            if (account.source == "PASSBOOK") " · from passbook" else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (monthly > 0) InfoRow("Added monthly", money(monthly))
+                InfoRow("Interest rate", "${formatDecimal(account.rateBp / 100.0, 2, grouping = false)}%")
+                InfoRow(
+                    if (account.source == "PASSBOOK") "Passbook as of" else "Balance as of",
+                    "${account.asOfMillis.toLocalDate().shortLabel()} ${account.asOfMillis.toLocalDate().year}"
                 )
                 Row {
                     TextButton(onClick = { editing = account }) { Text("Edit") }
@@ -268,10 +261,10 @@ fun LoansSection(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader("Loans · " + money(loans.sumOf { outstanding[it.accountId] ?: 0L }), trailing = loans.size.toString())
         Button(onClick = { adding = true }, shape = RoundedCornerShape(14.dp)) { Text("Add loan") }
-        Text(
-            "Each EMI is added on its date: the interest as a spend, and the principal as a payment that reduces the loan.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        HintList(
+            "EMIs are added automatically on their date",
+            "Interest shows in spending",
+            "Principal lowers what's left"
         )
         if (loans.isEmpty()) {
             Text("No loans added yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -294,25 +287,16 @@ fun LoansSection(
                         Text(if (left > 0) "left" else "paid off", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "EMI ${money(loan.emiMinor)} on the ${ordinal(loan.emiDay)}" + when {
-                        left <= 0 -> ""
-                        months == null -> " · EMI doesn't cover the interest"
-                        else -> " · ends ${endLabel(loan, months)}"
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                if (left > 0) Text(
-                    "Next EMI: ${money(split.principalMinor)} principal, ${money(split.interestMinor)} interest",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    "${formatDecimal(loan.rateBp / 100.0, 2, grouping = false)}% · paid from ${names[loan.payFromAccountId] ?: "your bank"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Spacer(Modifier.height(10.dp))
+                InfoRow("EMI", "${money(loan.emiMinor)} on the ${ordinal(loan.emiDay)}", strong = true)
+                if (left > 0) {
+                    InfoRow("Principal (next EMI)", money(split.principalMinor))
+                    InfoRow("Interest (next EMI)", money(split.interestMinor))
+                    InfoRow("Ends", if (months == null) "EMI doesn't cover interest" else endLabel(loan, months))
+                }
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                InfoRow("Interest rate", "${formatDecimal(loan.rateBp / 100.0, 2, grouping = false)}%")
+                InfoRow("Paid from", names[loan.payFromAccountId] ?: "Your bank")
                 Row {
                     TextButton(onClick = { updating = loan }) { Text("Update outstanding") }
                     TextButton(onClick = { editing = loan }) { Text("Edit") }
@@ -466,4 +450,31 @@ private fun endLabel(loan: LoanEntity, monthsLeft: Int): String {
     val last = loan.lastPostedMonth?.let(kotlinx.datetime.YearMonth::parse) ?: kotlinx.datetime.YearMonth(now.year, now.month)
     val total = last.year * 12 + last.month.ordinal + monthsLeft
     return monthShort(total.mod(12) + 1) + " " + total.floorDiv(12)
+}
+
+@Composable
+private fun InfoRow(label: String, value: String, strong: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(
+            value, style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (strong) FontWeight.SemiBold else FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun HintList(vararg lines: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        lines.forEach { line ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(4.dp).background(FvColors.Mint, androidx.compose.foundation.shape.CircleShape)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
