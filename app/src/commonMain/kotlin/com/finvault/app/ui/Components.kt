@@ -536,11 +536,16 @@ private fun LegendLine(dot: Color?, label: String, amount: String, percent: Stri
         Spacer(Modifier.width(8.dp))
         Text(
             label, style = MaterialTheme.typography.bodyMedium,
-            color = textColor ?: MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1
+            color = textColor ?: MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false
         )
-        Text(
-            amount, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-            color = textColor ?: MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false
+        Spacer(Modifier.width(6.dp))
+        FitText(
+            amount,
+            style = MaterialTheme.typography.bodyMedium.copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
+            fontWeight = FontWeight.SemiBold,
+            color = textColor ?: MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+            minSize = 10.sp
         )
         Text(
             percent, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

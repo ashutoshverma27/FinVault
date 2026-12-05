@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.finvault.app.data.local.HoldingEntity
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -144,26 +145,28 @@ fun PortfolioScreen(
                         onClick = { pickPdf() },
                         enabled = !busy,
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
                         if (busy && !refreshing) {
                             androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("Importing…", maxLines = 1, softWrap = false)
-                        } else Text("Import CAS PDF", maxLines = 1, softWrap = false)
+                            FitText("Importing…", style = MaterialTheme.typography.labelLarge, minSize = 10.sp)
+                        } else FitText("Import CAS PDF", style = MaterialTheme.typography.labelLarge, minSize = 10.sp)
                     }
                     OutlinedButton(
                         onClick = onRefreshPrices,
                         enabled = !busy && holdings.isNotEmpty(),
                         shape = RoundedCornerShape(14.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier.weight(1f).height(48.dp)
                     ) {
                         if (refreshing) {
                             androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("Updating…", maxLines = 1, softWrap = false)
-                        } else Text("Update prices", maxLines = 1, softWrap = false)
+                            FitText("Updating…", style = MaterialTheme.typography.labelLarge, minSize = 10.sp)
+                        } else FitText("Update prices", style = MaterialTheme.typography.labelLarge, minSize = 10.sp)
                     }
                 }
                 Spacer(Modifier.height(6.dp))

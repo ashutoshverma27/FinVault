@@ -308,21 +308,28 @@ fun CardsScreen(
     }
 
     settingDue?.let { card ->
-        var text by remember(card.accountId) { mutableStateOf("") }
+        var text by remember(card.accountId) {
+            mutableStateOf(health[card.accountId]?.dueNowMinor?.takeIf { it > 0 }?.let(::amountForInput).orEmpty())
+        }
+        var error by remember(card.accountId) { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { settingDue = null },
             title = { Text("Actual due on ${card.name}") },
             text = {
                 OutlinedTextField(
-                    value = text, onValueChange = { text = it }, singleLine = true,
+                    value = text, onValueChange = { text = it; error = null }, singleLine = true,
                     label = { Text("Outstanding (₹)") },
+                    supportingText = { Text(error ?: "Enter 0 if fully paid.") },
+                    isError = error != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val minor = parseAmountInput(text)
-                    if (minor != null && minor >= 0) {
+                    val trimmed = text.trim()
+                    val minor = if (trimmed.isNotEmpty() && trimmed.replace(",", "").toDoubleOrNull() == 0.0) 0L else parseAmountInput(trimmed)
+                    if (minor == null) error = "Enter the amount you owe, or 0."
+                    else {
                         onSetCardDue(card.accountId, minor)
                         settingDue = null
                     }

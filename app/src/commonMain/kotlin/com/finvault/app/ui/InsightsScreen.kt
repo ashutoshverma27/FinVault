@@ -12,6 +12,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -82,7 +83,7 @@ fun InsightsScreen(
     onTransactionClick: (TransactionListItem) -> Unit
 ) {
     val trendByMonth = trend.associate { it.monthKey to it.expenseMinor }
-    val chartMonths = (5 downTo 0).map { month.addMonths(-it) }
+    val chartMonths = (5 downTo 0).map { trendWindowEnd(month).addMonths(-it) }
     val previousExpense = trendByMonth[month.addMonths(-1).toString()] ?: 0L
     var sort by rememberSaveable { mutableStateOf(TransactionSort.NEWEST) }
     var openCategory by remember { mutableStateOf<MonthlyCategoryTotal?>(null) }
@@ -103,15 +104,15 @@ fun InsightsScreen(
             MonthSwitcher(month = month, onPrevious = onPreviousMonth, onNext = onNextMonth)
         }
 
-        item { SummaryCard(summary, previousExpense, onIncomeClick = { openMetric = "INCOME" }, onInvestedClick = { openMetric = "INVESTED" }) }
+        item { Box(Modifier.animateContentSize()) { SummaryCard(summary, previousExpense, onIncomeClick = { openMetric = "INCOME" }, onInvestedClick = { openMetric = "INVESTED" }) } }
 
         if (pendingSms.pendingCount > 0) {
             item { PendingSmsCard(pendingSms, onOpenSms) }
         }
 
-        item { CategoryCard(categories, summary.expenseMinor, onCategoryClick = { openCategory = it }) }
+        item { Box(Modifier.animateContentSize()) { CategoryCard(categories, summary.expenseMinor, onCategoryClick = { openCategory = it }) } }
 
-        item { PaymentAccountCard(monthTransactions) }
+        item { Box(Modifier.animateContentSize()) { PaymentAccountCard(monthTransactions) } }
 
         item {
             TrendCard(
@@ -633,7 +634,16 @@ private fun TrendCard(
             months.forEachIndexed { index, month ->
                 val value = values[index]
                 val isSelected = month == selected
-                val fraction = (value.toFloat() / max).coerceIn(0f, 1f)
+                val fraction by androidx.compose.animation.core.animateFloatAsState(
+                    (value.toFloat() / max).coerceIn(0f, 1f),
+                    animationSpec = androidx.compose.animation.core.tween(350),
+                    label = "bar"
+                )
+                val barColor by androidx.compose.animation.animateColorAsState(
+                    if (isSelected) FvColors.Mint else MaterialTheme.colorScheme.surfaceVariant,
+                    animationSpec = androidx.compose.animation.core.tween(250),
+                    label = "barColor"
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -656,10 +666,7 @@ private fun TrendCard(
                             .weight(1f, fill = false)
                             .fillMaxHeight(fraction.coerceAtLeast(0.03f))
                             .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
-                            .background(
-                                if (isSelected) FvColors.Mint
-                                else MaterialTheme.colorScheme.surfaceVariant
-                            )
+                            .background(barColor)
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
@@ -678,4 +685,10 @@ private fun TrendCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+/** Last month of the 6-month chart: this month while [selected] is within the last 6, else [selected]. */
+fun trendWindowEnd(selected: YearMonth): YearMonth {
+    val thisMonth = com.finvault.app.platform.currentYearMonth()
+    return if (selected <= thisMonth && selected >= thisMonth.addMonths(-5)) thisMonth else selected
 }

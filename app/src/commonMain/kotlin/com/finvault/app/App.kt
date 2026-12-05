@@ -580,12 +580,14 @@ fun FinVaultApp(
                     { balanceAccount = null; deletingAccount = account }
                 } else null,
                 onSave = { value ->
-                    viewModel.setAccountBalance(account.accountId, value) { result ->
+                    val done: (Result<Unit>) -> Unit = { result ->
                         result.onSuccess {
                             balanceAccount = null
-                            notify("${account.name} balance updated")
+                            notify(if (account.accountType == "LIABILITY") "${account.name} due updated" else "${account.name} balance updated")
                         }.onFailure { notify(it.message ?: "Could not update balance") }
                     }
+                    if (account.accountType == "LIABILITY") viewModel.setCardDue(account.accountId, value, done)
+                    else viewModel.setAccountBalance(account.accountId, value, done)
                 }
             )
         }

@@ -18,6 +18,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 
@@ -65,13 +67,15 @@ class MonthlyFinanceViewModel : ViewModel() {
             emptyList<MonthlyCategoryTotal>()
         )
 
+    // Same 6-month window as the chart: it ends this month while the picked month is inside it,
+    // so picking a month doesn't reload (or blank) the other bars.
     val spendingTrend = monthFlow
-        .flatMapLatest { month ->
-            val firstMonth = month.addMonths(-5)
-
+        .map { month -> com.finvault.app.ui.trendWindowEnd(month) }
+        .distinctUntilChanged()
+        .flatMapLatest { end ->
             dao.observeSpendingTrend(
-                startMillis(firstMonth),
-                endMillis(month)
+                startMillis(end.addMonths(-5)),
+                endMillis(end)
             )
         }
         .stateIn(
