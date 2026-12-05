@@ -261,11 +261,6 @@ fun LoansSection(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader("Loans · " + money(loans.sumOf { outstanding[it.accountId] ?: 0L }), trailing = loans.size.toString())
         Button(onClick = { adding = true }, shape = RoundedCornerShape(14.dp)) { Text("Add loan") }
-        HintList(
-            "EMIs are added automatically on their date",
-            "Interest shows in spending",
-            "Principal lowers what's left"
-        )
         if (loans.isEmpty()) {
             Text("No loans added yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -304,6 +299,11 @@ fun LoansSection(
                 }
             }
         }
+        HintList(
+            "EMIs are added automatically on their date",
+            "Interest shows in spending",
+            "Principal lowers what's left"
+        )
     }
 
     if (adding || editing != null) {
