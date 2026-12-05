@@ -292,7 +292,7 @@ private fun SourcesCard(
     }
 
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) onEmailAuthorized() else notify("Gmail access wasn't allowed")
+        if (result.resultCode == Activity.RESULT_OK) onEmailAuthorized() else notify("Gmail access was not granted")
     }
     val connectGmail = {
         Identity.getAuthorizationClient(context).authorize(GmailSync.request)
@@ -375,7 +375,7 @@ private fun SourcesCard(
 
         Spacer(Modifier.height(6.dp))
         Text(
-            "Read on this phone only. OTPs and chats are never saved, and an alert that arrives by both SMS and email counts once.",
+            "Processed on device · OTPs and chats are never saved · Alerts that arrive by both SMS and email count once",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

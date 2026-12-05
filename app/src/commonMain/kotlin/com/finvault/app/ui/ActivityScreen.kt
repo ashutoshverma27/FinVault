@@ -138,7 +138,7 @@ fun ActivityScreen(
                 EmptyState(
                     visual = Visual(Icons.AutoMirrored.Rounded.ReceiptLong, FvColors.Slate),
                     title = if (transactions.isEmpty()) "No transactions yet" else "No matches",
-                    body = if (transactions.isEmpty()) if (com.finvault.app.Features.AUTO_IMPORT) "Tap + to add your first one." else "Tap + to add one."
+                    body = if (transactions.isEmpty()) if (com.finvault.app.Features.AUTO_IMPORT) "Tap + to add one, or review detected SMS." else "Tap + to add one."
                     else "Try a different search or filter."
                 )
             }

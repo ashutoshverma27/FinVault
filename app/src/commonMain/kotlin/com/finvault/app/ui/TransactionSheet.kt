@@ -341,7 +341,7 @@ private fun TransactionForm(
                     val minor = parseAmountInput(amount)
                     when {
                         minor == null -> {
-                            error = "Enter a valid amount, like 250 or 99.50."
+                            error = "Enter a valid amount (up to 2 decimal places)."
                             return@Button
                         }
                         description.isBlank() -> {
@@ -349,7 +349,7 @@ private fun TransactionForm(
                             return@Button
                         }
                         type == TransactionCommand.Type.TRANSFER && fromAccountId == toAccountId -> {
-                            error = "Choose two different accounts."
+                            error = "Transfer accounts must be different."
                             return@Button
                         }
                     }

@@ -247,7 +247,7 @@ class SmsImportWorker(
             .putInt(KEY_SCAN_VERSION, CURRENT_SCAN_VERSION)
             .commit()
 
-        check(saved) { "Couldn't reset SMS scan state." }
+        check(saved) { "Could not reset SMS scan state." }
     }
 
     private suspend fun encryptLegacyBodies(
@@ -323,7 +323,7 @@ class SmsImportWorker(
             selection,
             selectionArgs,
             sortOrder
-        ) ?: throw IllegalStateException("Couldn't read SMS provider.")
+        ) ?: throw IllegalStateException("Could not read SMS provider.")
 
         val rows = ArrayList<SmsRow>(PAGE_SIZE)
 
@@ -386,7 +386,7 @@ class SmsImportWorker(
             .putInt(KEY_SCAN_VERSION, CURRENT_SCAN_VERSION)
             .commit()
 
-        check(saved) { "Couldn't save SMS scan checkpoint." }
+        check(saved) { "Could not save SMS scan checkpoint." }
     }
 
     private fun saveWatermark(row: SmsRow) {
@@ -400,7 +400,7 @@ class SmsImportWorker(
             .putLong(KEY_WATERMARK_ID, row.id)
             .commit()
 
-        check(saved) { "Couldn't save SMS sync position." }
+        check(saved) { "Could not save SMS sync position." }
     }
 
     private fun enqueueContinuation() {

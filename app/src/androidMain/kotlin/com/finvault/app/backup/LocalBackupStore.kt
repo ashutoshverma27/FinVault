@@ -112,7 +112,7 @@ object LocalBackupStore {
             val temp = File(target.parentFile, "finvault.db.restore").apply { writeBytes(db) }
             FinVaultDatabase.getInstance().close()
             listOf("", "-wal", "-shm", "-journal").forEach { File(target.path + it).delete() }
-            check(temp.renameTo(target)) { "Couldn't restore the backup" }
+            check(temp.renameTo(target)) { "Could not restore the backup" }
             saveKey(context, salt, key)
             restart(context)
         }
@@ -135,8 +135,8 @@ object LocalBackupStore {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
                 put(MediaStore.MediaColumns.RELATIVE_PATH, path)
-            }) ?: error("Couldn't create the backup file")
-            resolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: error("Couldn't write the backup file")
+            }) ?: error("Could not create the backup file")
+            resolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: error("Could not write the backup file")
             own.filter { it.second != name }.drop(KEEP - 1).forEach {
                 runCatching { resolver.delete(ContentUris.withAppendedId(collection, it.first), null, null) }
             }

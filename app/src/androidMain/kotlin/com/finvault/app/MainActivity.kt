@@ -77,22 +77,22 @@ private fun Inbox(
         onReview = args.onReview,
         onQuickAdd = { item, command ->
             viewModel.approveSms(item.id, command) { result ->
-                result.onSuccess { notify("“${command.title}” added") }
-                    .onFailure { notify(it.message ?: "Couldn't add transaction") }
+                result.onSuccess { notify("Added “${command.title}” to your ledger") }
+                    .onFailure { notify(it.message ?: "Could not add transaction") }
             }
         },
         onIgnore = args.onIgnore,
         onConfirm = { viewModel.confirmSms(it.id) },
         onConfirmAll = {
             viewModel.confirmAllAutoPosted()
-            notify("Marked $autoPostedSmsCount transaction${if (autoPostedSmsCount == 1) "" else "s"} as checked")
+            notify("Marked $autoPostedSmsCount transactions as checked")
         },
         onEditAutoPosted = args.onEditAutoPosted,
         onRemoveAutoPosted = { item ->
             viewModel.removeSmsTransaction(item.id) { result ->
                 result.onSuccess {
                     notify("Transaction removed", "Undo") { viewModel.restoreRemovedSms(item.id) }
-                }.onFailure { notify(it.message ?: "Couldn't remove transaction") }
+                }.onFailure { notify(it.message ?: "Could not remove transaction") }
             }
         },
         emailStatus = emailStatus,

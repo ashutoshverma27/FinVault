@@ -204,7 +204,7 @@ fun FinVaultApp(
         viewModel.ignoreSms(item.id) { result ->
             result.onSuccess {
                 notify("Message ignored", "Undo") { viewModel.restoreSms(item.id) }
-            }.onFailure { notify(it.message ?: "Couldn't ignore message") }
+            }.onFailure { notify(it.message ?: "Could not ignore message") }
         }
     }
 
@@ -347,17 +347,17 @@ fun FinVaultApp(
                         contentPadding = padding,
                         onSetChargeDue = { cardId, txId, due, all ->
                             viewModel.setChargeDue(cardId, txId, due, all)
-                            notify(if (due) "Counted in this card's due again" else if (all) "Spends at this merchant won't count in this card's due" else "Won't count in this card's due")
+                            notify(if (due) "Counted in this card's due again" else if (all) "Won't count this merchant on this card" else "Not counted in due")
                         },
                         onSetCardDue = { cardId, minor ->
                             viewModel.setCardDue(cardId, minor) { result ->
                                 result.onSuccess { notify("Due updated. New spends will be added on top.") }
-                                    .onFailure { notify(it.message ?: "Couldn't update due") }
+                                    .onFailure { notify(it.message ?: "Could not update due") }
                             }
                         },
                         onSetBillingDay = { cardId, day ->
                             viewModel.setBillingDay(cardId, day)
-                            notify(if (day == null) "Billing date removed" else "Billing date saved. Spends after it go on the next bill.")
+                            notify(if (day == null) "Billing date cleared" else "Billing date saved. Spends after it go on the next bill.")
                         },
                         onTransactionClick = { selectedTransaction = it },
                         onAddCard = { addingAccount = true },
@@ -377,20 +377,20 @@ fun FinVaultApp(
                                     )
                                 }
                                     .onFailure {
-                                        notify(it.message ?: "Couldn't import CAS")
+                                        notify(it.message ?: "Could not import CAS")
                                     }
                             }
                         },
                         onRefreshPrices = {
                             portfolioViewModel.refreshPrices { result ->
-                                result.onSuccess { notify(if (it > 0) "Prices updated for $it holding${if (it == 1) "" else "s"}" else "Prices are already up to date") }
-                                    .onFailure { notify(it.message ?: "Couldn't update prices") }
+                                result.onSuccess { notify(if (it > 0) "Prices updated for $it holding${if (it == 1) "" else "s"}" else "Prices are up to date") }
+                                    .onFailure { notify(it.message ?: "Could not update prices") }
                             }
                         },
                         notify = { notify(it) },
                         onAddMetal = { metal, grams, purity, label ->
                             portfolioViewModel.addMetal(metal, grams, purity, label) { result ->
-                                result.onSuccess { notify("Holding added") }.onFailure { notify(it.message ?: "Couldn't add") }
+                                result.onSuccess { notify("Holding added") }.onFailure { notify(it.message ?: "Could not add") }
                             }
                         },
                         onDeleteHolding = { portfolioViewModel.deleteHolding(it.id) },
@@ -399,7 +399,7 @@ fun FinVaultApp(
                         onAddManualHolding = { type, match, units ->
                             portfolioViewModel.addManualHolding(type, match, units) { result ->
                                 result.onSuccess { notify("Added ${match.name.substringBefore(" - ").take(40)}") }
-                                    .onFailure { notify(it.message ?: "Couldn't add") }
+                                    .onFailure { notify(it.message ?: "Could not add") }
                             }
                         },
                         onLiveMetalRefresh = portfolioViewModel::refreshMetalsQuietly,
@@ -407,12 +407,12 @@ fun FinVaultApp(
                         onLiveUsRefresh = portfolioViewModel::refreshUsQuietly,
                         onAddUsStock = { ticker, shares ->
                             portfolioViewModel.addUsStock(ticker, shares) { result ->
-                                result.onSuccess { notify("Added $ticker") }.onFailure { notify(it.message ?: "Couldn't add") }
+                                result.onSuccess { notify("Added $ticker") }.onFailure { notify(it.message ?: "Could not add") }
                             }
                         },
                         onAddCrypto = { coin, quantity, label ->
                             portfolioViewModel.addCrypto(coin, quantity, label) { result ->
-                                result.onSuccess { notify("Holding added") }.onFailure { notify(it.message ?: "Couldn't add") }
+                                result.onSuccess { notify("Holding added") }.onFailure { notify(it.message ?: "Could not add") }
                             }
                         },
                         balances = balances,
@@ -421,14 +421,14 @@ fun FinVaultApp(
                         onMatchReported = { account ->
                             viewModel.matchReported(account.accountId) { result ->
                                 result.onSuccess { notify("${account.name} now matches your statement") }
-                                    .onFailure { notify(it.message ?: "Couldn't match") }
+                                    .onFailure { notify(it.message ?: "Could not match") }
                             }
                         },
                         onAddBank = { addingAccount = false },
                         refreshing = portfolioRefreshing,
                         onOpened = {
                             portfolioViewModel.refreshIfStale { result ->
-                                result.onFailure { notify(it.message ?: "Couldn't update prices") }
+                                result.onFailure { notify(it.message ?: "Could not update prices") }
                             }
                         }
                     )
@@ -459,7 +459,7 @@ fun FinVaultApp(
                             done(null)
                             showAddSheet = false
                             notify("Transaction saved")
-                        }.onFailure { done(it.message ?: "Couldn't save transaction.") }
+                        }.onFailure { done(it.message ?: "Could not save transaction.") }
                     }
                 }
             )
@@ -487,8 +487,8 @@ fun FinVaultApp(
                         result.onSuccess {
                             done(null)
                             reviewingSms = null
-                            notify("“${command.title}” added")
-                        }.onFailure { done(it.message ?: "Couldn't add transaction.") }
+                            notify("Added “${command.title}” to your ledger")
+                        }.onFailure { done(it.message ?: "Could not add transaction.") }
                     }
                 }
             )
@@ -511,7 +511,7 @@ fun FinVaultApp(
                             done(null)
                             editingAutoSms = null
                             notify("Transaction updated")
-                        }.onFailure { done(it.message ?: "Couldn't update transaction.") }
+                        }.onFailure { done(it.message ?: "Could not update transaction.") }
                     }
                 }
             )
@@ -528,7 +528,7 @@ fun FinVaultApp(
                             addingAccount = null
                             addAccountError = null
                             notify(if (isCard) "Card added" else "Account added")
-                        }.onFailure { addAccountError = it.message ?: "Couldn't add" }
+                        }.onFailure { addAccountError = it.message ?: "Could not add" }
                     }
                 }
             )
@@ -546,7 +546,7 @@ fun FinVaultApp(
                         viewModel.deleteAccount(account.accountId) { result ->
                             result.onSuccess { n ->
                                 notify("${account.name} deleted" + if (n > 0) " along with $n transaction${if (n == 1) "" else "s"}" else "")
-                            }.onFailure { notify(it.message ?: "Couldn't delete") }
+                            }.onFailure { notify(it.message ?: "Could not delete") }
                         }
                     }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 },
@@ -571,7 +571,7 @@ fun FinVaultApp(
                         result.onSuccess {
                             balanceAccount = null
                             notify("Merged ${account.name} into ${target.name}")
-                        }.onFailure { notify(it.message ?: "Couldn't merge accounts") }
+                        }.onFailure { notify(it.message ?: "Could not merge accounts") }
                     }
                 },
                 onDelete = if (account.accountId.startsWith("bank_") || account.accountId.startsWith("card_") ||
@@ -584,7 +584,7 @@ fun FinVaultApp(
                         result.onSuccess {
                             balanceAccount = null
                             notify(if (account.accountType == "LIABILITY") "${account.name} due updated" else "${account.name} balance updated")
-                        }.onFailure { notify(it.message ?: "Couldn't update balance") }
+                        }.onFailure { notify(it.message ?: "Could not update balance") }
                     }
                     if (account.accountType == "LIABILITY") viewModel.setCardDue(account.accountId, value, done)
                     else viewModel.setAccountBalance(account.accountId, value, done)
@@ -603,11 +603,11 @@ fun FinVaultApp(
                             selectedTransaction = null
                             val smsId = item.sourceObservationId
                             if (smsId != null) {
-                                notify("Transaction deleted. The SMS won't be added again.", "Undo") { viewModel.restoreRemovedSms(smsId) }
+                                notify("Deleted · SMS ignored", "Undo") { viewModel.restoreRemovedSms(smsId) }
                             } else {
                                 notify("Transaction deleted")
                             }
-                        }.onFailure { notify(it.message ?: "Couldn't delete transaction") }
+                        }.onFailure { notify(it.message ?: "Could not delete transaction") }
                     }
                 },
                 onChangeCategory = { categoryId, applyAll ->
@@ -615,7 +615,7 @@ fun FinVaultApp(
                         result.onSuccess { count ->
                             selectedTransaction = null
                             notify(if (count > 1) "Category updated for $count transactions" else "Category updated")
-                        }.onFailure { notify(it.message ?: "Couldn't change category") }
+                        }.onFailure { notify(it.message ?: "Could not change category") }
                     }
                 },
                 onMarkOwnTransfer = { accountId, remember ->
@@ -623,7 +623,7 @@ fun FinVaultApp(
                         result.onSuccess {
                             selectedTransaction = null
                             notify("Saved as a transfer between your accounts")
-                        }.onFailure { notify(it.message ?: "Couldn't convert to transfer") }
+                        }.onFailure { notify(it.message ?: "Could not convert to transfer") }
                     }
                 }
             )

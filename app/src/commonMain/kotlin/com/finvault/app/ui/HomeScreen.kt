@@ -163,7 +163,7 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "Your data stays on this phone. No account, no cloud.",
+                    "Stored only on this device · No cloud account",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -474,7 +474,7 @@ fun SetBalanceDialog(
         text = {
             Column {
                 Text(
-                    if (isCard) "Enter what you owe on this card today, or 0 if it's fully paid."
+                    if (isCard) "Enter what you owe on this card today. Enter 0 if fully paid."
                     else "Enter the balance shown in your bank app. It won't count as income or spending.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

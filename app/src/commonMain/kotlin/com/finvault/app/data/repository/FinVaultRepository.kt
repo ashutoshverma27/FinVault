@@ -159,7 +159,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             val dao = database.accountDao()
             val from = dao.getAccount(fromId) ?: error("Account not found.")
             val into = dao.getAccount(intoId) ?: error("Account not found.")
-            require(from.accountType == into.accountType) { "You can only merge a bank account into another bank account, or a card into another card." }
+            require(from.accountType == into.accountType) { "Merge a bank into a bank, or a card into a card." }
 
             dao.moveJournalLines(fromId, intoId)
             dao.moveTransactionsFrom(fromId, intoId)
@@ -1115,14 +1115,14 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             val dao = database.accountDao()
             val account = dao.getAccount(accountId) ?: error("Account not found.")
             val builtIn = account.isSystem
-            require(!builtIn || accountId == BANK || accountId == CREDIT_CARD) { "This account comes with the app and can't be deleted." }
+            require(!builtIn || accountId == BANK || accountId == CREDIT_CARD) { "Built-in accounts can't be deleted." }
             val ids = dao.transactionIdsFor(accountId)
             ids.forEach { deleteTransaction(it) }
             dao.deleteStatements(accountId)
             dao.deleteCard(accountId)
             if (!builtIn) {
                 dao.deleteRulesFor(accountId)
-                check(dao.deleteAccount(accountId) == 1) { "Couldn't delete the account." }
+                check(dao.deleteAccount(accountId) == 1) { "Could not delete the account." }
             }
             ids.size
         }
@@ -1203,7 +1203,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         database.withTransaction {
             val transaction = database.transactionDao().getTransaction(transactionId) ?: error("Transaction not found.")
             require(transaction.type == "EXPENSE" || transaction.type == "REFUND") {
-                "Only expenses and refunds have a category."
+                "Only expenses and refunds have a spending category."
             }
             require(database.accountDao().getAccount(categoryId)?.accountType == "EXPENSE") {
                 "Choose an expense category."
@@ -1239,7 +1239,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             val (from, to, oppositeType) = when (transaction.type) {
                 "EXPENSE" -> Triple(transaction.fromAccountId!!, other.id, "INCOME")
                 "INCOME" -> Triple(other.id, transaction.toAccountId!!, "EXPENSE")
-                else -> error("Only expenses and income can be changed into a transfer.")
+                else -> error("Only expenses and income can be turned into a transfer.")
             }
             require(from != to) { "Choose a different account." }
 
@@ -1429,7 +1429,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             ledgerDao.deleteEntryForTransaction(transactionId)
 
             check(transactionDao.deleteTransaction(transactionId) == 1) {
-                "Couldn't delete the transaction."
+                "Could not delete the transaction."
             }
 
             transaction.sourceObservationId?.let { smsId ->
@@ -1496,7 +1496,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             .updateStatus(id, "IGNORED")
 
         check(updated == 1) {
-            "Couldn't update this message."
+            "Could not update the SMS review status."
         }
     }
 
@@ -1525,7 +1525,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             }
 
             val to = command.toAccountId?.let {
-                accountDao.getAccount(it) ?: error("That account no longer exists.")
+                accountDao.getAccount(it) ?: error("Destination account not found.")
             }
 
             val category = command.categoryAccountId?.let {
@@ -1536,7 +1536,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
                 TransactionCommand.Type.EXPENSE -> {
                     require(from != null && category?.accountType == "EXPENSE") {
-                        "Choose what you paid from and a category."
+                        "Choose a payment account and expense category."
                     }
 
                     require(
@@ -1571,14 +1571,14 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     }
 
                     require(from.id != to.id) {
-                        "Choose two different accounts."
+                        "Transfer accounts must be different."
                     }
 
                     require(
                         from.accountType in listOf("ASSET", "LIABILITY") &&
                                 to.accountType in listOf("ASSET", "LIABILITY")
                     ) {
-                        "Transfers need two of your accounts or cards."
+                        "Transfers require asset or liability accounts."
                     }
                 }
             }
@@ -1636,7 +1636,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             ledgerDao.insertJournalLines(lines)
 
             check(ledgerDao.isEntryBalanced(journalId)) {
-                "Something went wrong while saving. Please try again."
+                "Ledger validation failed: Journal entry is not balanced."
             }
 
             if (smsObservationId != null) {
