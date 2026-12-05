@@ -200,9 +200,7 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
         .sumOf { it.balanceMinor }
     val assets = bankAndCash + investments
     val cardDues = balances.filter { it.accountType == "LIABILITY" && it.isOwned && !it.accountId.startsWith("loan_") }.sumOf { it.balanceMinor }
-    val loans = balances.filter { it.accountId.startsWith("loan_") }.sumOf { it.balanceMinor }
-    val liabilities = cardDues + loans
-    val netWorth = assets + epfMinor - liabilities
+    val netWorth = assets + epfMinor - cardDues
     val needsBalances = balances.any {
         (it.accountType == "ASSET" && it.balanceMinor < 0) || (it.accountType == "LIABILITY" && it.balanceMinor < 0)
     }
@@ -240,7 +238,6 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
                 NetWorthLine(if (holdingsValueMinor > 0) "Investments" else "Invested (cost)", money(investments), FvColors.Purple)
                 if (epfMinor > 0) NetWorthLine("EPF", money(epfMinor), FvColors.Blue)
                 NetWorthLine("Card dues", money(cardDues), FvColors.Coral)
-                if (loans > 0) NetWorthLine("Loans", money(loans), FvColors.Amber)
                 if (needsBalances) {
                     Spacer(Modifier.height(14.dp))
                     Text(

@@ -431,6 +431,17 @@ fun FinVaultApp(
                         },
                         onAddBank = { addingAccount = false },
                         refreshing = portfolioRefreshing,
+                        summaryContent = {
+                            com.finvault.app.ui.AssetsLiabilitiesCard(
+                                balances = balances.map { b ->
+                                    accountHealth[b.accountId]?.dueNowMinor
+                                        ?.takeIf { b.accountType == "LIABILITY" }
+                                        ?.let { b.copy(balanceMinor = it) } ?: b
+                                },
+                                holdingsValueMinor = holdings.sumOf { it.valueMinor },
+                                epfMinor = com.finvault.app.ui.epfCountedMinor(epfAccounts)
+                            )
+                        },
                         epfContent = {
                             com.finvault.app.ui.EpfSection(
                                 accounts = epfAccounts,

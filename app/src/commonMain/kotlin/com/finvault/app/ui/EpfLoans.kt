@@ -478,3 +478,34 @@ private fun HintList(vararg lines: String) {
         }
     }
 }
+
+@Composable
+fun AssetsLiabilitiesCard(balances: List<AccountBalance>, holdingsValueMinor: Long, epfMinor: Long) {
+    val investedAtCost = balances.firstOrNull { it.accountId == com.finvault.app.data.repository.FinVaultRepository.INVESTMENTS }?.balanceMinor ?: 0L
+    val investments = if (holdingsValueMinor > 0) holdingsValueMinor else investedAtCost
+    val bankAndCash = balances
+        .filter { it.accountType == "ASSET" && it.accountId != com.finvault.app.data.repository.FinVaultRepository.INVESTMENTS && it.isOwned }
+        .sumOf { it.balanceMinor }
+    val cardDues = balances.filter { it.accountType == "LIABILITY" && it.isOwned && !it.accountId.startsWith("loan_") }.sumOf { it.balanceMinor }
+    val loans = balances.filter { it.accountId.startsWith("loan_") && it.balanceMinor > 0 }
+    FvCard {
+        Text("ASSETS & LIABILITIES", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        SheetTotal("Assets", bankAndCash + investments + epfMinor, FvColors.Mint)
+        InfoRow("Bank & cash", money(bankAndCash))
+        InfoRow(if (holdingsValueMinor > 0) "Investments" else "Invested (cost)", money(investments))
+        if (epfMinor > 0) InfoRow("EPF", money(epfMinor))
+        HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+        SheetTotal("Liabilities", cardDues + loans.sumOf { it.balanceMinor }, FvColors.Amber)
+        InfoRow("Card dues", money(cardDues))
+        loans.forEach { InfoRow(it.name, money(it.balanceMinor)) }
+    }
+}
+
+@Composable
+private fun SheetTotal(label: String, minor: Long, color: Color) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label.uppercase(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = color, modifier = Modifier.weight(1f))
+        Text(money(minor), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = color)
+    }
+}

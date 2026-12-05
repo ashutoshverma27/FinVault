@@ -77,7 +77,8 @@ fun PortfolioScreen(
     onAddBank: () -> Unit = {},
     refreshing: Boolean = false,
     epfContent: @Composable () -> Unit = {},
-    loansContent: @Composable () -> Unit = {}
+    loansContent: @Composable () -> Unit = {},
+    summaryContent: @Composable () -> Unit = {}
 ) {
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var addingMetal by remember { mutableStateOf(false) }
@@ -123,6 +124,7 @@ fun PortfolioScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item { summaryContent() }
         item {
             FvCard {
                 Text("INVESTMENTS", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
