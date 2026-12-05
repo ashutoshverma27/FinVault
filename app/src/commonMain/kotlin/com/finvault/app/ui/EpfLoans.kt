@@ -279,7 +279,7 @@ fun LoansSection(
                     )
                     Column(horizontalAlignment = Alignment.End) {
                         Text(money(left), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = FvColors.Amber)
-                        Text(if (left > 0) "left" else "paid off", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (left > 0) "Outstanding" else "Paid off", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.height(10.dp))
