@@ -292,7 +292,7 @@ private fun SourcesCard(
     }
 
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) onEmailAuthorized() else notify("Gmail access was not granted")
+        if (result.resultCode == Activity.RESULT_OK) onEmailAuthorized() else notify("Gmail access wasn't allowed")
     }
     val connectGmail = {
         Identity.getAuthorizationClient(context).authorize(GmailSync.request)
@@ -354,8 +354,8 @@ private fun SourcesCard(
             icon = Icons.Rounded.Email,
             title = "Email",
             subtitle = when {
-                !email.connected -> "Read-only Gmail bank and card alerts"
-                email.needsReconnect -> "Permission expired — reconnect"
+                !email.connected -> "Reads bank and card alert emails (read-only)"
+                email.needsReconnect -> "Access expired. Reconnect Gmail."
                 email.inProgress -> "Scanning… ${email.lastScanned} checked · ${email.lastDetected} found"
                 email.lastError != null -> email.lastError
                 email.lastRunMillis == 0L -> "First sync pending"
@@ -375,7 +375,7 @@ private fun SourcesCard(
 
         Spacer(Modifier.height(6.dp))
         Text(
-            "Processed on device · OTPs and chats are never saved · alerts that arrive by both SMS and email count once",
+            "Read on this phone only. OTPs and chats are never saved, and an alert that arrives by both SMS and email counts once.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

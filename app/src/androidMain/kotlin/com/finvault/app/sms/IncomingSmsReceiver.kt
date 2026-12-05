@@ -51,7 +51,7 @@ class IncomingSmsReceiver : BroadcastReceiver() {
             } catch (exception: Exception) {
                 android.util.Log.e(
                     "FinVaultSms",
-                    "Could not process incoming SMS",
+                    "Couldn't process incoming SMS",
                     exception
                 )
             } finally {

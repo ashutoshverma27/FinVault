@@ -77,29 +77,29 @@ private fun Inbox(
         onReview = args.onReview,
         onQuickAdd = { item, command ->
             viewModel.approveSms(item.id, command) { result ->
-                result.onSuccess { notify("Added “${command.title}” to your ledger") }
-                    .onFailure { notify(it.message ?: "Could not add transaction") }
+                result.onSuccess { notify("“${command.title}” added") }
+                    .onFailure { notify(it.message ?: "Couldn't add transaction") }
             }
         },
         onIgnore = args.onIgnore,
         onConfirm = { viewModel.confirmSms(it.id) },
         onConfirmAll = {
             viewModel.confirmAllAutoPosted()
-            notify("Marked $autoPostedSmsCount transactions as checked")
+            notify("Marked $autoPostedSmsCount transaction${if (autoPostedSmsCount == 1) "" else "s"} as checked")
         },
         onEditAutoPosted = args.onEditAutoPosted,
         onRemoveAutoPosted = { item ->
             viewModel.removeSmsTransaction(item.id) { result ->
                 result.onSuccess {
-                    notify("Removed from ledger", "Undo") { viewModel.restoreRemovedSms(item.id) }
-                }.onFailure { notify(it.message ?: "Could not remove transaction") }
+                    notify("Transaction removed", "Undo") { viewModel.restoreRemovedSms(item.id) }
+                }.onFailure { notify(it.message ?: "Couldn't remove transaction") }
             }
         },
         emailStatus = emailStatus,
         emailTransactions = emails.size,
         onEmailAuthorized = {
             emailViewModel.onAuthorized()
-            notify("Gmail connected · scanning transaction emails")
+            notify("Gmail connected. Looking for transaction emails…")
         },
         onSyncEmail = {
             emailViewModel.syncNow()

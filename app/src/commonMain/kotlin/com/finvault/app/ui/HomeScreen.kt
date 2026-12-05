@@ -163,7 +163,7 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    "Stored only on this device · No cloud account",
+                    "Your data stays on this phone. No account, no cloud.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -239,7 +239,7 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
                     Spacer(Modifier.height(14.dp))
                     Text(
                         (if (com.finvault.app.Features.AUTO_IMPORT) "Balances start at ₹0, so SMS history alone can't know what's in your accounts. " else "Balances start at ₹0. ") +
-                                "Tap each account below and enter its current balance.",
+                                "Tap an account below to enter its current balance.",
                         style = MaterialTheme.typography.bodySmall,
                         color = FvColors.Amber
                     )
@@ -357,7 +357,7 @@ private fun PossibleAccountsCard(accounts: List<AccountBalance>, onAnswer: (Stri
             Column(Modifier.weight(1f)) {
                 Text("Possible accounts · ${accounts.size}", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Seen in alerts but not proven yours, so not counted. Tap to review.",
+                    "Found in alerts but not confirmed as yours, so they aren't counted yet. Tap to review.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -474,7 +474,7 @@ fun SetBalanceDialog(
         text = {
             Column {
                 Text(
-                    if (isCard) "Enter what you owe on this card today. Enter 0 if fully paid."
+                    if (isCard) "Enter what you owe on this card today, or 0 if it's fully paid."
                     else "Enter the balance shown in your bank app. It won't count as income or spending.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

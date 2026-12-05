@@ -588,7 +588,7 @@ private fun ManualHoldingDialog(
         kotlinx.coroutines.delay(300)
         searching = true
         search(query).onSuccess { results = it; error = if (it.isEmpty()) "No match. Try another word." else null }
-            .onFailure { error = "Couldn't load the list. Check your internet." }
+            .onFailure { error = "Couldn't load the list. Check your internet connection." }
         searching = false
     }
 

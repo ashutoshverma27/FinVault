@@ -341,7 +341,7 @@ private fun TransactionForm(
                     val minor = parseAmountInput(amount)
                     when {
                         minor == null -> {
-                            error = "Enter a valid amount (up to 2 decimal places)."
+                            error = "Enter a valid amount, like 250 or 99.50."
                             return@Button
                         }
                         description.isBlank() -> {

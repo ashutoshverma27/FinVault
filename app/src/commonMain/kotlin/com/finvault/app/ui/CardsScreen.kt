@@ -211,7 +211,7 @@ fun CardsScreen(
                         }
                     }
                     Text(
-                        "Use “Set actual due” to copy the amount from your card app.",
+                        "Tap “Set actual due” to enter the amount shown in your card app.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -328,7 +328,7 @@ fun CardsScreen(
                 TextButton(onClick = {
                     val trimmed = text.trim()
                     val minor = if (trimmed.isNotEmpty() && trimmed.replace(",", "").toDoubleOrNull() == 0.0) 0L else parseAmountInput(trimmed)
-                    if (minor == null) error = "Enter the amount you owe, or 0."
+                    if (minor == null) error = "Enter the amount you owe, or 0 if it's paid."
                     else {
                         onSetCardDue(card.accountId, minor)
                         settingDue = null
@@ -352,7 +352,7 @@ fun CardsScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                     Text(
-                        "The day each month your card bill is made.",
+                        "The day of the month your card statement is generated.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

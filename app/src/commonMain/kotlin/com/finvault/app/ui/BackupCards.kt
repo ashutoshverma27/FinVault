@@ -46,7 +46,7 @@ fun RestoreBackupCard(notify: (String) -> Unit) {
         Text("Restore local backup?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
-            if (file == null) "Used FinVault before? Your local backup is in Documents/FinVault on this phone (not online)."
+            if (file == null) "Used FinVault before? Restore your data from the backup in Documents/FinVault on this phone."
             else "Enter the backup password you set in FinVault.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -66,7 +66,7 @@ fun RestoreBackupCard(notify: (String) -> Unit) {
                     val bytes = file
                     if (bytes == null) pick() else scope.launch {
                         busy = true
-                        LocalBackup.restore(bytes, password).onFailure { error = it.message ?: "Could not restore" }
+                        LocalBackup.restore(bytes, password).onFailure { error = it.message ?: "Couldn't restore" }
                         busy = false
                     }
                 }
@@ -89,7 +89,7 @@ fun BackupSetupCard(notify: (String) -> Unit) {
         Text("Keep a local backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Local backup only · saved on this phone in Documents/FinVault. It stays after you uninstall. Nothing goes online.",
+            "A local backup only, saved in Documents/FinVault on this phone. It stays even if you uninstall the app, and nothing goes online.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -115,12 +115,12 @@ fun BackupSetupCard(notify: (String) -> Unit) {
                         else -> null
                     }
                     if (error == null) askPermission { granted ->
-                        if (!granted) error = "Allow storage access to save the backup"
+                        if (!granted) error = "Allow storage access so the backup can be saved"
                         else scope.launch {
                             busy = true
                             LocalBackup.enable(password)
-                                .onSuccess { notify("Local backup saved in Documents/FinVault") }
-                                .onFailure { error = it.message ?: "Could not save the backup" }
+                                .onSuccess { notify("Backup saved to Documents/FinVault") }
+                                .onFailure { error = it.message ?: "Couldn't save the backup" }
                             busy = false
                         }
                     }
