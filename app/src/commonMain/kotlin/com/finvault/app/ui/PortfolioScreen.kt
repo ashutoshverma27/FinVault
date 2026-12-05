@@ -75,7 +75,9 @@ fun PortfolioScreen(
     health: Map<String, com.finvault.app.data.local.AccountHealth> = emptyMap(),
     onMatchReported: (com.finvault.app.data.local.AccountBalance) -> Unit = {},
     onAddBank: () -> Unit = {},
-    refreshing: Boolean = false
+    refreshing: Boolean = false,
+    epfContent: @Composable () -> Unit = {},
+    loansContent: @Composable () -> Unit = {}
 ) {
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var addingMetal by remember { mutableStateOf(false) }
@@ -180,13 +182,21 @@ fun PortfolioScreen(
 
         item {
             androidx.compose.material3.SecondaryScrollableTabRow(selectedTabIndex = section, edgePadding = 0.dp) {
-                listOf("MF", "Stocks", "Gold", "Crypto", "US Stocks", "Banks").forEachIndexed { i, label ->
+                listOf("MF", "Stocks", "Gold", "Crypto", "US Stocks", "EPF", "Loans", "Banks").forEachIndexed { i, label ->
                     androidx.compose.material3.Tab(selected = section == i, onClick = { section = i }, text = { Text(label) })
                 }
             }
         }
 
         if (section == 5) {
+            item { epfContent() }
+            return@LazyColumn
+        }
+        if (section == 6) {
+            item { loansContent() }
+            return@LazyColumn
+        }
+        if (section == 7) {
             val cards = false
             val accounts = visibleMoneyAccounts(balances).filter { it.accountType != "LIABILITY" }
             item {

@@ -24,7 +24,9 @@ import kotlinx.coroutines.IO
         MerchantRuleEntity::class,
         HoldingEntity::class,
         CardStatementEntity::class,
-        CardEntity::class
+        CardEntity::class,
+        LoanEntity::class,
+        EpfAccountEntity::class
     ],
     version = FinVaultDatabase.VERSION,
     exportSchema = true
@@ -47,8 +49,12 @@ abstract class FinVaultDatabase : RoomDatabase() {
 
     abstract fun cardDao(): CardDao
 
+    abstract fun loanDao(): LoanDao
+
+    abstract fun epfDao(): EpfDao
+
     companion object {
-        const val VERSION = 8
+        const val VERSION = 9
 
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -220,9 +226,33 @@ abstract class FinVaultDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS loans (
+                        accountId TEXT NOT NULL, kind TEXT NOT NULL, lender TEXT NOT NULL, rateBp INTEGER NOT NULL,
+                        emiMinor INTEGER NOT NULL, emiDay INTEGER NOT NULL, payFromAccountId TEXT NOT NULL,
+                        lastPostedMonth TEXT, createdAt INTEGER NOT NULL, PRIMARY KEY(accountId)
+                    )
+                    """
+                )
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS epf_accounts (
+                        id TEXT NOT NULL, label TEXT NOT NULL, employeeMinor INTEGER NOT NULL, employerMinor INTEGER NOT NULL,
+                        pensionMinor INTEGER NOT NULL, asOfMillis INTEGER NOT NULL, monthlyEmployeeMinor INTEGER NOT NULL,
+                        monthlyEmployerMinor INTEGER NOT NULL, monthlyPensionMinor INTEGER NOT NULL, rateBp INTEGER NOT NULL,
+                        source TEXT NOT NULL, PRIMARY KEY(id)
+                    )
+                    """
+                )
+            }
+        }
+
         private val database: FinVaultDatabase by lazy {
             databaseBuilder()
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()

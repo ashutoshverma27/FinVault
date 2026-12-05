@@ -69,6 +69,8 @@ fun HomeScreen(
     health: Map<String, com.finvault.app.data.local.AccountHealth> = emptyMap(),
     /** Category breakdown for the current month. */
     categories: List<com.finvault.app.data.local.MonthlyCategoryTotal> = emptyList(),
+    /** EPF counted in net worth (employee + employer + estimated interest; pension excluded). */
+    epfValueMinor: Long = 0L,
     /** One-time card (local backup restore / setup), shown under the greeting. */
     topCard: (@Composable () -> Unit)? = null
 ) {
@@ -84,7 +86,7 @@ fun HomeScreen(
     ) {
         item { Greeting() }
         if (topCard != null) item { topCard() }
-        item { NetWorthCard(balances, holdingsValueMinor) }
+        item { NetWorthCard(balances, holdingsValueMinor, epfValueMinor) }
 
         if (pendingSmsCount > 0) {
             item { SmsReviewBanner(pendingSmsCount, onOpenSms) }
@@ -188,7 +190,7 @@ private fun Greeting() {
 }
 
 @Composable
-private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Long) {
+private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Long, epfMinor: Long) {
     // SIPs / broker payments are posted to the ledger's Investments account at cost.
     // Once a CAS is imported, its market value replaces that cost so investments aren't counted twice.
     val investedAtCost = balances.firstOrNull { it.accountId == FinVaultRepository.INVESTMENTS }?.balanceMinor ?: 0L
@@ -197,8 +199,10 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
         .filter { it.accountType == "ASSET" && it.accountId != FinVaultRepository.INVESTMENTS && it.isOwned }
         .sumOf { it.balanceMinor }
     val assets = bankAndCash + investments
-    val liabilities = balances.filter { it.accountType == "LIABILITY" && it.isOwned }.sumOf { it.balanceMinor }
-    val netWorth = assets - liabilities
+    val cardDues = balances.filter { it.accountType == "LIABILITY" && it.isOwned && !it.accountId.startsWith("loan_") }.sumOf { it.balanceMinor }
+    val loans = balances.filter { it.accountId.startsWith("loan_") }.sumOf { it.balanceMinor }
+    val liabilities = cardDues + loans
+    val netWorth = assets + epfMinor - liabilities
     val needsBalances = balances.any {
         (it.accountType == "ASSET" && it.balanceMinor < 0) || (it.accountType == "LIABILITY" && it.balanceMinor < 0)
     }
@@ -234,7 +238,9 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
                 Spacer(Modifier.height(10.dp))
                 NetWorthLine("Bank & cash", money(bankAndCash), FvColors.Mint)
                 NetWorthLine(if (holdingsValueMinor > 0) "Investments" else "Invested (cost)", money(investments), FvColors.Purple)
-                NetWorthLine("Card dues", money(liabilities), FvColors.Coral)
+                if (epfMinor > 0) NetWorthLine("EPF", money(epfMinor), FvColors.Blue)
+                NetWorthLine("Card dues", money(cardDues), FvColors.Coral)
+                if (loans > 0) NetWorthLine("Loans", money(loans), FvColors.Amber)
                 if (needsBalances) {
                     Spacer(Modifier.height(14.dp))
                     Text(

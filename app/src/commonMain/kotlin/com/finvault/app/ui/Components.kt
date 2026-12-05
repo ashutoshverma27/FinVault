@@ -97,6 +97,7 @@ fun visibleMoneyAccounts(balances: List<com.finvault.app.data.local.AccountBalan
     .filter { it.accountType == "ASSET" || it.accountType == "LIABILITY" }
     .filter { it.isOwned }
     .filterNot { it.accountId == FinVaultRepository.INVESTMENTS }
+    .filterNot { it.accountId.startsWith("loan_") }
     .filterNot {
         it.balanceMinor == 0L && it.accountId in setOf(
             FinVaultRepository.BANK, FinVaultRepository.CREDIT_CARD, FinVaultRepository.OTHER_OWN

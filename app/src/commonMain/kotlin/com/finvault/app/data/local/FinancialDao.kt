@@ -627,3 +627,29 @@ interface SmsObservationDao {
         encryptedBody: String
     ): Int
 }
+@Dao
+interface LoanDao {
+    @Query("SELECT * FROM loans ORDER BY createdAt")
+    fun observeAll(): Flow<List<LoanEntity>>
+
+    @Query("SELECT * FROM loans")
+    suspend fun getAll(): List<LoanEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(loan: LoanEntity)
+
+    @Query("DELETE FROM loans WHERE accountId = :accountId")
+    suspend fun delete(accountId: String)
+}
+
+@Dao
+interface EpfDao {
+    @Query("SELECT * FROM epf_accounts ORDER BY label")
+    fun observeAll(): Flow<List<EpfAccountEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(account: EpfAccountEntity)
+
+    @Query("DELETE FROM epf_accounts WHERE id = :id")
+    suspend fun delete(id: String)
+}

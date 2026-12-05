@@ -120,6 +120,10 @@ fun FinVaultApp(
     val portfolioBusy by portfolioViewModel.busy.collectAsStateWithLifecycle()
     val portfolioRefreshing by portfolioViewModel.refreshing.collectAsStateWithLifecycle()
     val balances by viewModel.balances.collectAsStateWithLifecycle()
+    val loans by viewModel.loans.collectAsStateWithLifecycle()
+    val epfAccounts by viewModel.epfAccounts.collectAsStateWithLifecycle()
+    var epfBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { viewModel.postDueEmis() }
     val transactions by viewModel.transactionItems.collectAsStateWithLifecycle()
     val accounts by viewModel.accounts.collectAsStateWithLifecycle()
     val pendingSmsCount by viewModel.pendingSmsCount.collectAsStateWithLifecycle()
@@ -292,6 +296,7 @@ fun FinVaultApp(
                 when (current) {
                     Tab.HOME.name -> HomeScreen(
                         holdingsValueMinor = holdings.sumOf { it.valueMinor },
+                        epfValueMinor = com.finvault.app.ui.epfCountedMinor(epfAccounts),
                         balances = balances.map { b ->
                             // Cards: what's really owed now (unpaid bill + new spends), not lifetime history.
                             accountHealth[b.accountId]?.dueNowMinor
@@ -426,6 +431,40 @@ fun FinVaultApp(
                         },
                         onAddBank = { addingAccount = false },
                         refreshing = portfolioRefreshing,
+                        epfContent = {
+                            com.finvault.app.ui.EpfSection(
+                                accounts = epfAccounts,
+                                busy = epfBusy,
+                                onSave = { account, done ->
+                                    viewModel.saveEpf(account) { r -> r.onSuccess { notify("EPF saved") }; done(r) }
+                                },
+                                onDelete = { viewModel.deleteEpf(it.id); notify("${it.label} removed") },
+                                onImportPassbook = { pdf ->
+                                    epfBusy = true
+                                    viewModel.importEpfPassbook(pdf) { r ->
+                                        epfBusy = false
+                                        r.onSuccess { notify("Passbook imported: ${it.label}") }
+                                            .onFailure { notify(it.message ?: "Couldn't read the passbook") }
+                                    }
+                                }
+                            )
+                        },
+                        loansContent = {
+                            com.finvault.app.ui.LoansSection(
+                                loans = loans,
+                                balances = balances,
+                                onAdd = { kind, lender, out, rate, emi, day, from, done ->
+                                    viewModel.addLoan(kind, lender, out, rate, emi, day, from) { r -> r.onSuccess { notify("Loan added") }; done(r) }
+                                },
+                                onUpdate = { loan, done -> viewModel.updateLoan(loan) { r -> r.onSuccess { notify("Loan updated") }; done(r) } },
+                                onSetOutstanding = { loan, minor, done ->
+                                    viewModel.setLoanOutstanding(loan.accountId, minor) { r -> r.onSuccess { notify("Outstanding updated") }; done(r) }
+                                },
+                                onDelete = { loan ->
+                                    viewModel.deleteLoan(loan.accountId) { r -> r.onSuccess { notify("Loan deleted") }.onFailure { notify(it.message ?: "Couldn't delete") } }
+                                }
+                            )
+                        },
                         onOpened = {
                             portfolioViewModel.refreshIfStale { result ->
                                 result.onFailure { notify(it.message ?: "Could not update prices") }

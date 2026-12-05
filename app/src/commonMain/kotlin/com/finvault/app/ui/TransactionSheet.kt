@@ -145,6 +145,9 @@ private fun TransactionForm(
 
     val paymentAccounts = accounts.filter { it.accountType == "ASSET" || it.accountType == "LIABILITY" }
         .filter { com.finvault.app.Features.AUTO_IMPORT || it.id != com.finvault.app.data.repository.FinVaultRepository.OTHER_OWN }
+        .filterNot { it.id.startsWith("loan_") }
+    // A transfer can also go to a loan (a prepayment).
+    val loanAccounts = accounts.filter { it.id.startsWith("loan_") }
     val receivingAccounts = accounts.filter { it.accountType == "ASSET" }
         .filter { com.finvault.app.Features.AUTO_IMPORT || it.id != com.finvault.app.data.repository.FinVaultRepository.OTHER_OWN }
     val expenseCategories = accounts.filter { it.accountType == "EXPENSE" }
@@ -275,7 +278,7 @@ private fun TransactionForm(
                 ChipGroup("From", paymentAccounts, fromAccountId, ::accountVisual) {
                     fromAccountId = it
                 }
-                ChipGroup("To", paymentAccounts.filter { it.id != fromAccountId }, toAccountId, ::accountVisual) {
+                ChipGroup("To", (paymentAccounts + loanAccounts).filter { it.id != fromAccountId }, toAccountId, ::accountVisual) {
                     toAccountId = it
                 }
             }

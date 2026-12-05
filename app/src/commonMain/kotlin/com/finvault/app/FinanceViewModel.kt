@@ -238,6 +238,52 @@ class FinanceViewModel : ViewModel() {
         }
     }
 
+    private val loanEpf = com.finvault.app.data.repository.LoanEpfRepository(FinVaultDatabase.getInstance(), repository)
+
+    val loans: StateFlow<List<com.finvault.app.data.local.LoanEntity>> =
+        loanEpf.observeLoans().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val epfAccounts: StateFlow<List<com.finvault.app.data.local.EpfAccountEntity>> =
+        loanEpf.observeEpf().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun addLoan(
+        kind: String, lender: String, outstandingMinor: Long, rateBp: Int, emiMinor: Long, emiDay: Int, payFrom: String,
+        onResult: (Result<Unit>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(runCatching { loanEpf.addLoan(kind, lender, outstandingMinor, rateBp, emiMinor, emiDay, payFrom); Unit })
+        }
+    }
+
+    fun updateLoan(loan: com.finvault.app.data.local.LoanEntity, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(runCatching { loanEpf.updateLoan(loan) }) }
+    }
+
+    fun setLoanOutstanding(loanId: String, outstandingMinor: Long, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(runCatching { loanEpf.setOutstanding(loanId, outstandingMinor) }) }
+    }
+
+    fun deleteLoan(loanId: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(runCatching { loanEpf.deleteLoan(loanId); Unit }) }
+    }
+
+    /** Adds any EMIs whose date has passed (run when the app opens). */
+    fun postDueEmis() {
+        viewModelScope.launch { runCatching { loanEpf.postDueEmis() } }
+    }
+
+    fun saveEpf(account: com.finvault.app.data.local.EpfAccountEntity, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch { onResult(runCatching { loanEpf.saveEpf(account) }) }
+    }
+
+    fun deleteEpf(id: String) {
+        viewModelScope.launch { runCatching { loanEpf.deleteEpf(id) } }
+    }
+
+    fun importEpfPassbook(pdf: ByteArray, onResult: (Result<com.finvault.app.data.local.EpfAccountEntity>) -> Unit) {
+        viewModelScope.launch { onResult(runCatching { loanEpf.importPassbook(pdf) }) }
+    }
+
     fun setAccountBalance(accountId: String, balanceMinor: Long, onResult: (Result<Unit>) -> Unit) {
         viewModelScope.launch {
             onResult(runCatching { repository.setAccountBalance(accountId, balanceMinor) })

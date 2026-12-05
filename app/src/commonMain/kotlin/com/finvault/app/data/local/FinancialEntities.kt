@@ -308,3 +308,41 @@ data class TransactionListItem(
     val fromName: String?,
     val toName: String?
 )
+
+/** A loan (home, car, …). Its outstanding amount is the balance of its `loan_` LIABILITY account. */
+@Entity(tableName = "loans")
+data class LoanEntity(
+    @PrimaryKey val accountId: String,
+    /** HOME, CAR, PERSONAL, EDUCATION or OTHER. */
+    val kind: String,
+    val lender: String,
+    /** Yearly interest rate in basis points (8.5% = 850). */
+    val rateBp: Int,
+    val emiMinor: Long,
+    /** Day of month (1–31) the EMI is paid. */
+    val emiDay: Int,
+    /** Bank / cash account the EMI is paid from. */
+    val payFromAccountId: String,
+    /** Last month ("2026-12") whose EMI was added to the ledger. */
+    val lastPostedMonth: String?,
+    val createdAt: Long = com.finvault.app.platform.nowMillis()
+)
+
+/** One EPF member account (one per employer). Balances are as on [asOfMillis]. */
+@Entity(tableName = "epf_accounts")
+data class EpfAccountEntity(
+    @PrimaryKey val id: String,
+    val label: String,
+    val employeeMinor: Long,
+    val employerMinor: Long,
+    /** EPS: paid out as a pension, so not counted in net worth. */
+    val pensionMinor: Long,
+    val asOfMillis: Long,
+    val monthlyEmployeeMinor: Long = 0,
+    val monthlyEmployerMinor: Long = 0,
+    val monthlyPensionMinor: Long = 0,
+    /** Yearly EPF interest rate in basis points (8.25% = 825). */
+    val rateBp: Int = 825,
+    /** MANUAL or PASSBOOK. */
+    val source: String = "MANUAL"
+)

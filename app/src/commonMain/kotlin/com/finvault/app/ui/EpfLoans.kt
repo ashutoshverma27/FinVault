@@ -1,0 +1,469 @@
+package com.finvault.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.RequestQuote
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.finvault.app.data.local.AccountBalance
+import com.finvault.app.data.local.EpfAccountEntity
+import com.finvault.app.data.local.LoanEntity
+import com.finvault.app.data.repository.LoanEpfRepository
+import com.finvault.app.finance.EpfMath
+import com.finvault.app.finance.LoanMath
+import com.finvault.app.platform.formatDecimal
+import com.finvault.app.platform.monthShort
+import com.finvault.app.platform.nowMillis
+import com.finvault.app.platform.shortLabel
+import com.finvault.app.platform.toLocalDate
+import com.finvault.app.platform.today
+
+/** Net-worth value of all EPF accounts today (employee + employer + estimated interest). */
+fun epfCountedMinor(accounts: List<EpfAccountEntity>): Long {
+    val now = today()
+    return accounts.sumOf { EpfMath.value(it, now).countedMinor }
+}
+
+// ---------------------------------------------------------------- EPF
+
+@Composable
+fun EpfSection(
+    accounts: List<EpfAccountEntity>,
+    onSave: (EpfAccountEntity, (Result<Unit>) -> Unit) -> Unit,
+    onDelete: (EpfAccountEntity) -> Unit,
+    onImportPassbook: (ByteArray) -> Unit,
+    busy: Boolean
+) {
+    var editing by remember { mutableStateOf<EpfAccountEntity?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<EpfAccountEntity?>(null) }
+    val pickPdf = com.finvault.app.platform.rememberPdfPicker { bytes -> if (bytes != null) onImportPassbook(bytes) }
+    val now = today()
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeader("EPF · " + money(epfCountedMinor(accounts)), trailing = accounts.size.toString())
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { adding = true }, shape = RoundedCornerShape(14.dp)) { Text("Add EPF") }
+            OutlinedButton(onClick = pickPdf, enabled = !busy, shape = RoundedCornerShape(14.dp)) {
+                Text(if (busy) "Reading…" else "Import passbook PDF")
+            }
+        }
+        Text(
+            "Download the passbook PDF from passbook.epfindia.gov.in. Employee and employer shares count in net worth; pension (EPS) doesn't, because it's paid as a monthly pension, not as a lump sum.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (accounts.isEmpty()) {
+            Text("No EPF added yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        accounts.forEach { account ->
+            val v = EpfMath.value(account, now)
+            FvCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(account.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(money(v.countedMinor), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(10.dp))
+                EpfLine("Employee share", v.employeeMinor, "counted")
+                EpfLine("Employer share", v.employerMinor, "counted")
+                if (v.interestMinor > 0) EpfLine("Interest (estimated)", v.interestMinor, "counted")
+                EpfLine("Pension (EPS)", v.pensionMinor, "not counted", dim = true)
+                Spacer(Modifier.height(8.dp))
+                val monthly = account.monthlyEmployeeMinor + account.monthlyEmployerMinor + account.monthlyPensionMinor
+                if (monthly > 0) {
+                    Text(
+                        "Monthly: ${money(account.monthlyEmployeeMinor)} + ${money(account.monthlyEmployerMinor)} + ${money(account.monthlyPensionMinor)} (EPS)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    "As of ${account.asOfMillis.toLocalDate().shortLabel()} ${account.asOfMillis.toLocalDate().year}" +
+                            " · interest ${formatDecimal(account.rateBp / 100.0, 2, grouping = false)}%" +
+                            if (account.source == "PASSBOOK") " · from passbook" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row {
+                    TextButton(onClick = { editing = account }) { Text("Edit") }
+                    TextButton(onClick = { removing = account }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+    }
+
+    if (adding || editing != null) {
+        EpfDialog(
+            existing = editing,
+            onDismiss = { adding = false; editing = null },
+            onSave = { account, done -> onSave(account) { r -> if (r.isSuccess) { adding = false; editing = null }; done(r) } }
+        )
+    }
+    removing?.let { account ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove ${account.label}?") },
+            text = { Text("Its balances are removed from FinVault. You can add it again any time.") },
+            confirmButton = { TextButton(onClick = { onDelete(account); removing = null }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun EpfLine(label: String, minor: Long, note: String, dim: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(
+            money(minor), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            note, style = MaterialTheme.typography.labelSmall,
+            color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else FvColors.Mint,
+            modifier = Modifier.width(84.dp).padding(start = 8.dp), maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun EpfDialog(
+    existing: EpfAccountEntity?,
+    onDismiss: () -> Unit,
+    onSave: (EpfAccountEntity, (Result<Unit>) -> Unit) -> Unit
+) {
+    fun text(minor: Long?) = minor?.takeIf { it > 0 }?.let(::amountForInput).orEmpty()
+    var label by remember { mutableStateOf(existing?.label.orEmpty()) }
+    var employee by remember { mutableStateOf(text(existing?.employeeMinor)) }
+    var employer by remember { mutableStateOf(text(existing?.employerMinor)) }
+    var pension by remember { mutableStateOf(text(existing?.pensionMinor)) }
+    var mEmployee by remember { mutableStateOf(text(existing?.monthlyEmployeeMinor)) }
+    var mEmployer by remember { mutableStateOf(text(existing?.monthlyEmployerMinor)) }
+    var mPension by remember { mutableStateOf(text(existing?.monthlyPensionMinor)) }
+    var rate by remember { mutableStateOf(formatDecimal((existing?.rateBp ?: 825) / 100.0, 2, grouping = false)) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Add EPF" else "Edit EPF") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(label, { label = it; error = null }, label = { Text("Name, e.g. your employer") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Balance today", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MoneyField("Employee share", employee) { employee = it; error = null }
+                MoneyField("Employer share", employer) { employer = it; error = null }
+                MoneyField("Pension (EPS)", pension) { pension = it; error = null }
+                Text("Monthly contribution (optional)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MoneyField("Employee", mEmployee) { mEmployee = it; error = null }
+                MoneyField("Employer", mEmployer) { mEmployer = it; error = null }
+                MoneyField("Pension (EPS)", mPension) { mPension = it; error = null }
+                OutlinedTextField(
+                    rate, { rate = it; error = null }, label = { Text("Interest rate (%)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val values = listOf(employee, employer, pension, mEmployee, mEmployer, mPension).map(::optionalAmount)
+                val rateBp = rate.trim().toDoubleOrNull()?.let { kotlin.math.round(it * 100).toInt() }
+                when {
+                    label.isBlank() -> error = "Enter a name."
+                    values.any { it == null } -> error = "Enter amounts like 4,60,000 or leave them empty."
+                    rateBp == null || rateBp !in 0..2_000 -> error = "Enter the interest rate, like 8.25."
+                    else -> {
+                        val (e, r, p, me, mr, mp) = values.map { it!! }.let { Six(it[0], it[1], it[2], it[3], it[4], it[5]) }
+                        val balancesChanged = existing == null || e != existing.employeeMinor || r != existing.employerMinor || p != existing.pensionMinor
+                        onSave(
+                            EpfAccountEntity(
+                                id = existing?.id ?: ("epf_" + com.finvault.app.platform.randomId()),
+                                label = label.trim(),
+                                employeeMinor = e, employerMinor = r, pensionMinor = p,
+                                asOfMillis = if (balancesChanged) nowMillis() else existing!!.asOfMillis,
+                                monthlyEmployeeMinor = me, monthlyEmployerMinor = mr, monthlyPensionMinor = mp,
+                                rateBp = rateBp,
+                                source = if (balancesChanged) "MANUAL" else existing!!.source
+                            )
+                        ) { result -> result.onFailure { error = it.message ?: "Couldn't save" } }
+                    }
+                }
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+private data class Six(val a: Long, val b: Long, val c: Long, val d: Long, val e: Long, val f: Long)
+
+/** Empty = 0; otherwise a valid amount, or null if it isn't one. */
+private fun optionalAmount(text: String): Long? {
+    val t = text.trim()
+    if (t.isEmpty() || t.replace(",", "").toDoubleOrNull() == 0.0) return 0L
+    return parseAmountInput(t)
+}
+
+@Composable
+private fun MoneyField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value, onChange, label = { Text(label) }, prefix = { Text("₹ ") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+    )
+}
+
+// ---------------------------------------------------------------- Loans
+
+@Composable
+fun LoansSection(
+    loans: List<LoanEntity>,
+    balances: List<AccountBalance>,
+    onAdd: (kind: String, lender: String, outstanding: Long, rateBp: Int, emi: Long, emiDay: Int, payFrom: String, (Result<Unit>) -> Unit) -> Unit,
+    onUpdate: (LoanEntity, (Result<Unit>) -> Unit) -> Unit,
+    onSetOutstanding: (LoanEntity, Long, (Result<Unit>) -> Unit) -> Unit,
+    onDelete: (LoanEntity) -> Unit
+) {
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<LoanEntity?>(null) }
+    var updating by remember { mutableStateOf<LoanEntity?>(null) }
+    var deleting by remember { mutableStateOf<LoanEntity?>(null) }
+    val outstanding = balances.associate { it.accountId to it.balanceMinor }
+    val names = balances.associate { it.accountId to it.name }
+    val payFromOptions = visibleMoneyAccounts(balances).filter { it.accountType == "ASSET" }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeader("Loans · " + money(loans.sumOf { outstanding[it.accountId] ?: 0L }), trailing = loans.size.toString())
+        Button(onClick = { adding = true }, shape = RoundedCornerShape(14.dp)) { Text("Add loan") }
+        Text(
+            "Each EMI is added on its date: the interest as a spend, and the principal as a payment that reduces the loan.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (loans.isEmpty()) {
+            Text("No loans added yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        loans.forEach { loan ->
+            val left = outstanding[loan.accountId] ?: 0L
+            val split = LoanMath.split(left, loan.rateBp, loan.emiMinor)
+            val months = LoanMath.monthsLeft(left, loan.rateBp, loan.emiMinor)
+            val visual = loanVisual(loan.kind)
+            FvCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(visual.icon, contentDescription = null, tint = visual.color, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "${LoanEpfRepository.kindLabel(loan.kind)} · ${loan.lender}",
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
+                    )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(money(left), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = FvColors.Amber)
+                        Text(if (left > 0) "left" else "paid off", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "EMI ${money(loan.emiMinor)} on the ${ordinal(loan.emiDay)}" + when {
+                        left <= 0 -> ""
+                        months == null -> " · EMI doesn't cover the interest"
+                        else -> " · ends ${endLabel(loan, months)}"
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (left > 0) Text(
+                    "Next EMI: ${money(split.principalMinor)} principal, ${money(split.interestMinor)} interest",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "${formatDecimal(loan.rateBp / 100.0, 2, grouping = false)}% · paid from ${names[loan.payFromAccountId] ?: "your bank"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row {
+                    TextButton(onClick = { updating = loan }) { Text("Update outstanding") }
+                    TextButton(onClick = { editing = loan }) { Text("Edit") }
+                    TextButton(onClick = { deleting = loan }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+    }
+
+    if (adding || editing != null) {
+        LoanDialog(
+            existing = editing,
+            payFromOptions = payFromOptions,
+            onDismiss = { adding = false; editing = null },
+            onAdd = { kind, lender, out, rate, emi, day, from, done ->
+                onAdd(kind, lender, out, rate, emi, day, from) { r -> if (r.isSuccess) adding = false; done(r) }
+            },
+            onUpdate = { loan, done -> onUpdate(loan) { r -> if (r.isSuccess) editing = null; done(r) } }
+        )
+    }
+    updating?.let { loan ->
+        var text by remember(loan.accountId) { mutableStateOf(outstanding[loan.accountId]?.takeIf { it > 0 }?.let(::amountForInput).orEmpty()) }
+        var error by remember(loan.accountId) { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { updating = null },
+            title = { Text("Outstanding on ${loan.lender}") },
+            text = {
+                OutlinedTextField(
+                    text, { text = it; error = null }, label = { Text("Amount left to pay") }, prefix = { Text("₹ ") }, singleLine = true,
+                    isError = error != null, supportingText = { Text(error ?: "Copy it from your loan statement or bank app.") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val minor = optionalAmount(text)
+                    if (minor == null) error = "Enter the amount left, or 0 if it's paid off."
+                    else onSetOutstanding(loan, minor) { r -> if (r.isSuccess) updating = null else error = r.exceptionOrNull()?.message }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { updating = null }) { Text("Cancel") } }
+        )
+    }
+    deleting?.let { loan ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete ${LoanEpfRepository.kindLabel(loan.kind).lowercase()} · ${loan.lender}?") },
+            text = { Text("The loan and its principal payments are removed. Interest already added stays in your spending.") },
+            confirmButton = { TextButton(onClick = { onDelete(loan); deleting = null }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun LoanDialog(
+    existing: LoanEntity?,
+    payFromOptions: List<AccountBalance>,
+    onDismiss: () -> Unit,
+    onAdd: (String, String, Long, Int, Long, Int, String, (Result<Unit>) -> Unit) -> Unit,
+    onUpdate: (LoanEntity, (Result<Unit>) -> Unit) -> Unit
+) {
+    var kind by remember { mutableStateOf(existing?.kind ?: "HOME") }
+    var lender by remember { mutableStateOf(existing?.lender.orEmpty()) }
+    var outstanding by remember { mutableStateOf("") }
+    var rate by remember { mutableStateOf(existing?.let { formatDecimal(it.rateBp / 100.0, 2, grouping = false) }.orEmpty()) }
+    var emi by remember { mutableStateOf(existing?.emiMinor?.let(::amountForInput).orEmpty()) }
+    var day by remember { mutableStateOf(existing?.emiDay?.toString().orEmpty()) }
+    var payFrom by remember { mutableStateOf(existing?.payFromAccountId ?: payFromOptions.firstOrNull()?.accountId.orEmpty()) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Add loan" else "Edit loan") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (existing == null) {
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LoanEpfRepository.KINDS.forEach { k ->
+                            FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(LoanEpfRepository.kindLabel(k).removeSuffix(" loan")) })
+                        }
+                    }
+                    OutlinedTextField(lender, { lender = it; error = null }, label = { Text("Lender, e.g. HDFC") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    MoneyField("Amount left to pay today", outstanding) { outstanding = it; error = null }
+                }
+                OutlinedTextField(
+                    rate, { rate = it; error = null }, label = { Text("Interest rate (%)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()
+                )
+                MoneyField("EMI", emi) { emi = it; error = null }
+                OutlinedTextField(
+                    day, { day = it.filter(Char::isDigit).take(2); error = null }, label = { Text("EMI date (day of month)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth()
+                )
+                if (payFromOptions.isNotEmpty()) {
+                    Text("EMI paid from", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        payFromOptions.forEach { a ->
+                            FilterChip(selected = payFrom == a.accountId, onClick = { payFrom = a.accountId }, label = { Text(a.name) })
+                        }
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val rateBp = rate.trim().toDoubleOrNull()?.let { kotlin.math.round(it * 100).toInt() }
+                val emiMinor = parseAmountInput(emi)
+                val emiDay = day.toIntOrNull()
+                val out = if (existing == null) parseAmountInput(outstanding) else 0L
+                error = when {
+                    existing == null && lender.isBlank() -> "Enter the lender's name."
+                    out == null -> "Enter the amount left to pay."
+                    rateBp == null || rateBp !in 0..5_000 -> "Enter the interest rate, like 8.5."
+                    emiMinor == null -> "Enter the EMI."
+                    emiDay == null || emiDay !in 1..31 -> "Enter the EMI date (1–31)."
+                    payFrom.isEmpty() -> "Add a bank account first."
+                    else -> null
+                }
+                if (error == null) {
+                    val done: (Result<Unit>) -> Unit = { r -> r.onFailure { error = it.message ?: "Couldn't save" } }
+                    if (existing == null) onAdd(kind, lender, out!!, rateBp!!, emiMinor!!, emiDay!!, payFrom, done)
+                    else onUpdate(existing.copy(rateBp = rateBp!!, emiMinor = emiMinor!!, emiDay = emiDay!!, payFromAccountId = payFrom), done)
+                }
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+private fun loanVisual(kind: String): Visual = when (kind) {
+    "HOME" -> Visual(Icons.Rounded.Home, FvColors.Purple)
+    "CAR" -> Visual(Icons.Rounded.DirectionsCar, FvColors.Blue)
+    "EDUCATION" -> Visual(Icons.Rounded.School, FvColors.Mint)
+    "PERSONAL" -> Visual(Icons.Rounded.Person, FvColors.Amber)
+    else -> Visual(Icons.Rounded.RequestQuote, FvColors.Coral)
+}
+
+private fun ordinal(day: Int): String = day.toString() + when {
+    day in 11..13 -> "th"
+    day % 10 == 1 -> "st"
+    day % 10 == 2 -> "nd"
+    day % 10 == 3 -> "rd"
+    else -> "th"
+}
+
+/** Month of the last EMI, counting from the next one due. */
+private fun endLabel(loan: LoanEntity, monthsLeft: Int): String {
+    val now = today()
+    val last = loan.lastPostedMonth?.let(kotlinx.datetime.YearMonth::parse) ?: kotlinx.datetime.YearMonth(now.year, now.month)
+    val total = last.year * 12 + last.month.ordinal + monthsLeft
+    return monthShort(total.mod(12) + 1) + " " + total.floorDiv(12)
+}
