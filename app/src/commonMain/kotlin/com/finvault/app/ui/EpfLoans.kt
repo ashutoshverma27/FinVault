@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Person
@@ -42,10 +44,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.finvault.app.data.local.AccountBalance
 import com.finvault.app.data.local.EpfAccountEntity
 import com.finvault.app.data.local.LoanEntity
 import com.finvault.app.data.repository.LoanEpfRepository
+import kotlinx.datetime.LocalDate
 import com.finvault.app.finance.EpfMath
 import com.finvault.app.finance.LoanMath
 import com.finvault.app.platform.formatDecimal
@@ -88,11 +92,6 @@ fun EpfSection(
                 Text(if (busy) "Reading…" else "Import passbook PDF")
             }
         }
-        HintList(
-            "Get the passbook PDF at passbook.epfindia.gov.in",
-            "Employee + employer share count in net worth",
-            "Pension (EPS) isn't counted, it's paid monthly"
-        )
         if (accounts.isEmpty()) {
             Text("No EPF added yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -121,7 +120,13 @@ fun EpfSection(
                     TextButton(onClick = { removing = account }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
             }
+            EpfProjectionCard(account, now)
         }
+        HintList(
+            "Get the passbook PDF at passbook.epfindia.gov.in",
+            "Employee + employer share count in net worth",
+            "Pension (EPS) isn't counted, it's paid monthly"
+        )
     }
 
     if (adding || editing != null) {
@@ -330,6 +335,9 @@ fun LoansSection(
                     TextButton(onClick = { deleting = loan }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                 }
             }
+            if (left > 0 && months != null) {
+                LoanEarlyPayoffCard(loan, left, months)
+            }
         }
         HintList(
             "EMIs are added automatically on their date",
@@ -484,6 +492,15 @@ private fun endLabel(loan: LoanEntity, monthsLeft: Int): String {
     return monthShort(total.mod(12) + 1) + " " + total.floorDiv(12)
 }
 
+private fun durationEarlier(months: Int): String {
+    val years = months / 12
+    val remainingMonths = months % 12
+    return buildList {
+        if (years > 0) add("$years year${if (years == 1) "" else "s"}")
+        if (remainingMonths > 0) add("$remainingMonths month${if (remainingMonths == 1) "" else "s"}")
+    }.joinToString(" ") + " earlier"
+}
+
 @Composable
 private fun InfoRow(label: String, value: String, strong: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -539,5 +556,114 @@ private fun SheetTotal(label: String, minor: Long, color: Color) {
     Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label.uppercase(), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = color, modifier = Modifier.weight(1f))
         Text(money(minor), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = color)
+    }
+}
+
+@Composable
+private fun EpfProjectionCard(account: EpfAccountEntity, now: LocalDate) {
+    val projections = listOf(2035, 2040, 2050).mapNotNull { year ->
+        EpfMath.valueAtYear(account, now, year)?.let { year to it.countedMinor }
+    }
+    if (projections.isEmpty()) return
+
+    FvCard(
+        modifier = Modifier.padding(top = 8.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.AutoMirrored.Rounded.TrendingUp,
+                contentDescription = null,
+                tint = FvColors.Mint,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "ESTIMATED EPF VALUE AT YEAR END",
+                style = EyebrowStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            projections.forEach { (year, amount) ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(
+                            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(vertical = 8.dp, horizontal = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "By $year",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    FitText(
+                        text = money(((amount + 50) / 100) * 100),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = FvColors.Mint,
+                        minSize = 10.sp
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Based on monthly contributions & ${formatDecimal(account.rateBp / 100.0, 2, grouping = false)}% interest rate.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun LoanEarlyPayoffCard(loan: LoanEntity, left: Long, months: Int) {
+    val extraMinor = (loan.emiMinor / 10).coerceAtLeast(1)
+    val extraMonths = LoanMath.monthsLeft(left, loan.rateBp, loan.emiMinor + extraMinor) ?: return
+    if (extraMonths >= months) return
+    val earlierText = durationEarlier(months - extraMonths)
+    val endText = endLabel(loan, extraMonths)
+
+    FvCard(
+        modifier = Modifier.padding(top = 8.dp),
+        containerColor = FvColors.Purple.copy(alpha = 0.12f)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = FvColors.Purple,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "CLOSE THIS LOAN EARLY",
+                style = EyebrowStyle,
+                color = FvColors.Purple
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Pay + ${money(extraMinor)}/mo (10% extra EMI) to finish by $endText",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "You close the loan $earlierText!",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = FvColors.Mint
+        )
     }
 }

@@ -40,6 +40,12 @@ object EpfMath {
         )
     }
 
+    /** Estimated counted value at the end of [targetYear], or null when that year has passed. */
+    fun valueAtYear(account: EpfAccountEntity, today: LocalDate, targetYear: Int): Value? {
+        if (targetYear < today.year) return null
+        return value(account, LocalDate(targetYear, 12, 31))
+    }
+
     /** Whole months from [from] to [to] (a month counts once its day is reached). */
     fun monthsBetween(from: LocalDate, to: LocalDate): Int {
         if (to <= from) return 0

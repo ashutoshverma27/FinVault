@@ -71,8 +71,8 @@ under the right section, with the enforcing code location. Update existing lines
 
 ## UI layout
 - Amounts never wrap onto a second line. Big figures shrink to fit (`FitText` in `ui/Components.kt`),
-  used for the Insights spent / income / invested / left figures and the Cards header totals.
-  Row amounts stay on one line.
+  used for the Insights spent / income / invested / left figures, Cards header totals and EPF projections (rounded to whole rupees, no split decimals). — `ui/EpfLoans.kt`
+- EPF hint list ("Get the passbook PDF...") sits at the bottom of the section below all EPF cards (matching Loans section). — `ui/EpfLoans.kt` (`EpfSection`)
 - Home "This month": one ring = income split into **Spent (coral) / Invested (purple) / Left (mint)**, centre shows
   "₹X left" ("−₹X over" in coral if more went out; "₹X out" with no income). Side legend: amount + % each, "of ₹income
   earned". Below: **every spend category** in one stacked bar with a wrapping legend (nothing cut off, no scrolling).
@@ -164,3 +164,4 @@ under the right section, with the enforcing code location. Update existing lines
 
 - **Add EPF and home loan tracking (keep "Wealth" tab).** EPF: passbook PDF import or manual balances + monthly; employee + employer (+ est. interest) count in net worth, EPS shown but not counted. Loans: liability account per loan; EMI auto-posted on its date, interest as spend, principal reduces the loan.
   Code: `ui/EpfLoans.kt`, `finance/EpfMath.kt`, `finance/LoanMath.kt`, `finance/EpfPassbookParser.kt`, `data/repository/LoanEpfRepository.kt`, migration 8→9 in `data/local/FinVaultDatabase.kt`, tabs in `ui/PortfolioScreen.kt`, net worth in `ui/HomeScreen.kt` (`NetWorthCard`).
+- Loan cards show an illustrative payoff tip sub-card below the card when paying 10% extra with the EMI; EPF cards show estimated year-end values for 2035, 2040 and 2050 in a dedicated projection sub-card below the card. — `ui/EpfLoans.kt`, `finance/EpfMath.kt`
