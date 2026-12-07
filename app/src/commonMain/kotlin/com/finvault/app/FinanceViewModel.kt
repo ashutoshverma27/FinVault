@@ -280,8 +280,8 @@ class FinanceViewModel : ViewModel() {
         viewModelScope.launch { runCatching { loanEpf.deleteEpf(id) } }
     }
 
-    fun importEpfPassbook(pdf: ByteArray, onResult: (Result<com.finvault.app.data.local.EpfAccountEntity>) -> Unit) {
-        viewModelScope.launch { onResult(runCatching { loanEpf.importPassbook(pdf) }) }
+    fun importEpfPassbook(pdf: ByteArray, password: String, onResult: (Result<com.finvault.app.data.local.EpfAccountEntity>) -> Unit) {
+        viewModelScope.launch { onResult(runCatching { loanEpf.importPassbook(pdf, password) }) }
     }
 
     fun setAccountBalance(accountId: String, balanceMinor: Long, onResult: (Result<Unit>) -> Unit) {

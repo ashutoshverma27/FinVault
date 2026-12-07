@@ -54,7 +54,7 @@ actual fun pdfText(bytes: ByteArray, password: String): String {
     require(bytes.isNotEmpty()) { "Could not open the file." }
     val data = bytes.usePinned { NSData.create(bytes = it.addressOf(0), length = bytes.size.toULong()) }
     val document = PDFDocument(data = data)
-    if (password.isNotEmpty() && !document.unlockWithPassword(password)) throw IllegalArgumentException("Wrong CAS password")
+    if (document.isLocked && (password.isEmpty() || !document.unlockWithPassword(password))) throw PdfPasswordException()
     return document.string ?: error("Could not read text from this PDF.")
 }
 

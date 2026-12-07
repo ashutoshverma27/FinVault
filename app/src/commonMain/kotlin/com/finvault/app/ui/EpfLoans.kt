@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.finvault.app.data.local.AccountBalance
 import com.finvault.app.data.local.EpfAccountEntity
@@ -67,13 +68,16 @@ fun EpfSection(
     accounts: List<EpfAccountEntity>,
     onSave: (EpfAccountEntity, (Result<Unit>) -> Unit) -> Unit,
     onDelete: (EpfAccountEntity) -> Unit,
-    onImportPassbook: (ByteArray) -> Unit,
+    onImportPassbook: (ByteArray, String, () -> Unit) -> Unit,
     busy: Boolean
 ) {
     var editing by remember { mutableStateOf<EpfAccountEntity?>(null) }
     var adding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<EpfAccountEntity?>(null) }
-    val pickPdf = com.finvault.app.platform.rememberPdfPicker { bytes -> if (bytes != null) onImportPassbook(bytes) }
+    var lockedPdf by remember { mutableStateOf<ByteArray?>(null) }
+    val pickPdf = com.finvault.app.platform.rememberPdfPicker { bytes ->
+        if (bytes != null) onImportPassbook(bytes, "") { lockedPdf = bytes }
+    }
     val now = today()
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -134,6 +138,34 @@ fun EpfSection(
             text = { Text("Its balances are removed from FinVault. You can add it again any time.") },
             confirmButton = { TextButton(onClick = { onDelete(account); removing = null }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } }
+        )
+    }
+    lockedPdf?.let { pdf ->
+        var password by remember(pdf) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { lockedPdf = null },
+            title = { Text("Passbook password") },
+            text = {
+                Column {
+                    Text("This passbook PDF is password protected.", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        label = { Text("Password") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = password.isNotEmpty(),
+                    onClick = { lockedPdf = null; onImportPassbook(pdf, password) { lockedPdf = pdf } }
+                ) { Text("Import") }
+            },
+            dismissButton = { TextButton(onClick = { lockedPdf = null }) { Text("Cancel") } }
         )
     }
 }

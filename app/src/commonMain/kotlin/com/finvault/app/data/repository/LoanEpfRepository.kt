@@ -106,8 +106,8 @@ class LoanEpfRepository(
     suspend fun deleteEpf(id: String) = withContext(Dispatchers.IO) { database.epfDao().delete(id) }
 
     /** Reads an EPFO passbook PDF and saves (or updates) that member account. */
-    suspend fun importPassbook(pdf: ByteArray): EpfAccountEntity = withContext(Dispatchers.Default) {
-        val text = com.finvault.app.platform.pdfText(pdf, "")
+    suspend fun importPassbook(pdf: ByteArray, password: String = ""): EpfAccountEntity = withContext(Dispatchers.Default) {
+        val text = com.finvault.app.platform.pdfText(pdf, password)
         val book = EpfPassbookParser.parse(text)
         val id = book.memberId ?: ("epf_" + com.finvault.app.platform.randomId())
         val account = EpfAccountEntity(

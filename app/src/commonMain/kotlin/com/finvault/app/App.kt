@@ -450,12 +450,17 @@ fun FinVaultApp(
                                     viewModel.saveEpf(account) { r -> r.onSuccess { notify("EPF saved") }; done(r) }
                                 },
                                 onDelete = { viewModel.deleteEpf(it.id); notify("${it.label} removed") },
-                                onImportPassbook = { pdf ->
+                                onImportPassbook = { pdf, password, askPassword ->
                                     epfBusy = true
-                                    viewModel.importEpfPassbook(pdf) { r ->
+                                    viewModel.importEpfPassbook(pdf, password) { r ->
                                         epfBusy = false
                                         r.onSuccess { notify("Passbook imported: ${it.label}") }
-                                            .onFailure { notify(it.message ?: "Couldn't read the passbook") }
+                                            .onFailure {
+                                                if (it is com.finvault.app.platform.PdfPasswordException) {
+                                                    if (password.isNotEmpty()) notify("Wrong passbook password")
+                                                    askPassword()
+                                                } else notify(it.message ?: "Couldn't read the passbook")
+                                            }
                                     }
                                 }
                             )

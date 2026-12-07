@@ -38,7 +38,7 @@ actual fun pdfText(bytes: ByteArray, password: String): String {
     val document = try {
         PDDocument.load(bytes, password)
     } catch (_: com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException) {
-        throw IllegalArgumentException("Wrong CAS password")
+        throw PdfPasswordException()
     }
     return document.use { PDFTextStripper().getText(it) }
 }

@@ -18,6 +18,8 @@ expect fun databaseBuilder(): RoomDatabase.Builder<FinVaultDatabase>
 /** Text of a (usually password protected) PDF. */
 expect fun pdfText(bytes: ByteArray, password: String): String
 
+class PdfPasswordException : IllegalArgumentException("Wrong CAS password")
+
 /** Returns a launcher that opens the system file picker for a PDF; null bytes if cancelled. */
 @Composable
 expect fun rememberPdfPicker(onPicked: (ByteArray?) -> Unit): () -> Unit
