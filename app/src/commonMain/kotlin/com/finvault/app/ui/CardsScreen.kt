@@ -1,5 +1,6 @@
 package com.finvault.app.ui
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,16 +11,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -69,11 +75,11 @@ fun CardsScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp, end = 20.dp,
+            start = 16.dp, end = 16.dp,
             top = contentPadding.calculateTopPadding() + 4.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             FvCard {
@@ -83,7 +89,7 @@ fun CardsScreen(
                         Spacer(Modifier.height(4.dp))
                         FitText(
                             money(cards.sumOf { health[it.accountId]?.billDueMinor ?: 0 }),
-                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.headlineMedium.tabular(), fontWeight = FontWeight.SemiBold,
                             color = FvColors.Coral
                         )
                     }
@@ -92,11 +98,14 @@ fun CardsScreen(
                         Spacer(Modifier.height(4.dp))
                         FitText(
                             money(cards.sumOf { health[it.accountId]?.unbilledMinor ?: 0 }),
-                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.headlineMedium.tabular(), fontWeight = FontWeight.SemiBold,
                             color = FvColors.Amber
                         )
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                FvInsetDivider()
+                Spacer(Modifier.height(10.dp))
                 Text(
                     "Bill due: pay this now. Spent after bill: goes on your next bill. Tap a card for details.",
                     style = MaterialTheme.typography.bodySmall,
@@ -138,10 +147,13 @@ fun CardsScreen(
             }
             val open = expanded == card.accountId
 
-            FvCard(onClick = { expanded = if (open) null else card.accountId }) {
+            FvCard(
+                modifier = Modifier.animateContentSize(),
+                onClick = { expanded = if (open) null else card.accountId }
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(accountVisual(card.accountId))
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(card.name.replace(" Card ••", " ••"), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(
@@ -150,37 +162,46 @@ fun CardsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2, overflow = TextOverflow.Ellipsis
                         )
-                        h?.creditLimitMinor?.let { limit ->
-                            val used = limit - (h.availableLimitMinor ?: (limit - h.billDueMinor - h.unbilledMinor))
-                            Text(
-                                "${money(used.coerceAtLeast(0))} used of ${money(limit)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            statusLabel(h),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = when (h?.billStatus) {
-                                "PAID" -> FvColors.Income
-                                "OVERDUE" -> MaterialTheme.colorScheme.error
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
+                        val statusColor = when (h?.billStatus) {
+                            "PAID" -> FvColors.Income
+                            "OVERDUE" -> MaterialTheme.colorScheme.error
+                            "UNPAID" -> FvColors.Amber
+                            else -> FvColors.Slate
+                        }
+                        Pill(text = statusLabel(h), color = statusColor)
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             money(h?.billDueMinor ?: 0),
-                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMedium.tabular(), fontWeight = FontWeight.SemiBold,
                             color = if ((h?.billDueMinor ?: 0) > 0) FvColors.Coral else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1, softWrap = false
                         )
                         h?.minDueRemainingMinor?.takeIf { it > 0 && it < h.billDueMinor }?.let {
-                            Text("Min ${money(it)}", style = MaterialTheme.typography.labelSmall,
+                            Text("Min ${money(it)}", style = MaterialTheme.typography.labelSmall.tabular(),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
                         }
                     }
+                }
+                h?.creditLimitMinor?.takeIf { it > 0L }?.let { limit ->
+                    val used = (limit - (h.availableLimitMinor ?: (limit - h.billDueMinor - h.unbilledMinor))).coerceAtLeast(0L)
+                    val util = (used.toFloat() / limit).coerceIn(0f, 1f)
+                    Spacer(Modifier.height(10.dp))
+                    ProgressTrack(
+                        fraction = util,
+                        color = if (util > 0.7f) FvColors.Coral else if (util > 0.35f) FvColors.Amber else FvColors.Blue,
+                        height = 5.dp,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "${money(used)} used of ${money(limit)}",
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 52.dp)
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -194,13 +215,15 @@ fun CardsScreen(
                                 ?: h?.newSinceMillis?.takeIf { it > 0 }?.let { " since ${shortDate(it).let { d -> if (d == "Today" || d == "Yesterday") d.lowercase() else d }}" } ?: ""
                         )
                     },
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 56.dp)
+                    modifier = Modifier.padding(start = 52.dp)
                 )
 
                 if (open) {
+                    Spacer(Modifier.height(14.dp))
+                    FvInsetDivider()
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(onClick = { settingDue = card }, modifier = Modifier.weight(1f)) {
@@ -210,24 +233,18 @@ fun CardsScreen(
                             Text(h?.billingDay?.let { "Bill day: ${ordinal(it)}" } ?: "Set bill day", maxLines = 1, softWrap = false)
                         }
                     }
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         "Tap “Set actual due” to enter the amount shown in your card app.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (onDeleteCard != null) {
-                        androidx.compose.material3.TextButton(
-                            onClick = { onDeleteCard(card) },
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text("Delete card", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
 
                     if (billCharges.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(14.dp))
                         SectionHeader("On this bill", trailing = billCharges.size.toString())
-                        billCharges.forEach { t ->
+                        billCharges.forEachIndexed { i, t ->
+                            if (i > 0) FvInsetDivider()
                             val counted = t.id !in (h?.excludedIds ?: emptySet())
                             DueRow(
                                 item = t,
@@ -241,13 +258,14 @@ fun CardsScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(14.dp))
                     SectionHeader("Spent after bill", trailing = charges.size.toString())
                     if (charges.isEmpty()) {
                         Text("No new spends.", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
                     }
-                    charges.forEach { t ->
+                    charges.forEachIndexed { i, t ->
+                        if (i > 0) FvInsetDivider()
                         val counted = t.id !in (h?.excludedIds ?: emptySet())
                         DueRow(
                             item = t,
@@ -261,9 +279,10 @@ fun CardsScreen(
                     }
 
                     if (payments.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(12.dp))
                         SectionHeader("Payments counted", trailing = payments.size.toString())
-                        payments.forEach { t ->
+                        payments.forEachIndexed { i, t ->
+                            if (i > 0) FvInsetDivider()
                             Row(
                                 Modifier.fillMaxWidth().clickable { onTransactionClick(t) }.padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -273,8 +292,22 @@ fun CardsScreen(
                                     Text(shortDate(t.occurredAt), style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text("−${money(t.amountMinor)}", style = MaterialTheme.typography.bodyMedium, color = FvColors.Income)
+                                Text("−${money(t.amountMinor)}", style = MaterialTheme.typography.bodyMedium.tabular(), color = FvColors.Income)
                             }
+                        }
+                    }
+
+                    if (onDeleteCard != null) {
+                        Spacer(Modifier.height(12.dp))
+                        FvInsetDivider()
+                        Spacer(Modifier.height(6.dp))
+                        TextButton(
+                            onClick = { onDeleteCard(card) },
+                            contentPadding = PaddingValues(horizontal = 4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Delete card", color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -412,30 +445,36 @@ private fun ordinal(day: Int): String =
 
 @Composable
 private fun DueRow(item: TransactionListItem, counted: Boolean, onToggle: () -> Unit, onOpen: () -> Unit) {
-    Column {
-        Row(
-            Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(checked = counted, onCheckedChange = { onToggle() })
-            Column(Modifier.weight(1f)) {
-                Text(
-                    item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (counted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    shortDate(item.occurredAt) + if (counted) "" else " · not counted",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Text(
-                money(item.amountMinor),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (counted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onToggle, modifier = Modifier.size(36.dp)) {
+            Icon(
+                if (counted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                contentDescription = if (counted) "Counted in due" else "Excluded from due",
+                tint = if (counted) FvColors.Mint else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
             )
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.width(4.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                item.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (counted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                shortDate(item.occurredAt) + if (counted) "" else " · not counted",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            money(item.amountMinor),
+            style = MaterialTheme.typography.bodyMedium.tabular(),
+            fontWeight = FontWeight.SemiBold,
+            color = if (counted) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

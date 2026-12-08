@@ -2,6 +2,7 @@
 
 package com.finvault.app.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,7 +69,8 @@ private enum class TypeFilter(val label: String, val type: String?) {
 fun ActivityScreen(
     transactions: List<TransactionListItem>,
     contentPadding: PaddingValues,
-    onTransactionClick: (TransactionListItem) -> Unit
+    onTransactionClick: (TransactionListItem) -> Unit,
+    topSlot: (@Composable () -> Unit)? = null
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(TypeFilter.ALL) }
@@ -88,18 +90,22 @@ fun ActivityScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = 16.dp,
+            end = 16.dp,
             top = contentPadding.calculateTopPadding() + 4.dp,
             bottom = contentPadding.calculateBottomPadding() + 96.dp
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (topSlot != null) item { topSlot() }
         item {
+            val searchShape = RoundedCornerShape(FvRadius.Inner)
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), searchShape),
                 placeholder = { Text("Search transactions") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
@@ -110,7 +116,7 @@ fun ActivityScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(18.dp),
+                shape = searchShape,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -127,8 +133,39 @@ fun ActivityScreen(
                         selected = filter == option,
                         onClick = { filter = option },
                         label = { Text(option.label) },
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(FvRadius.Control)
                     )
+                }
+            }
+        }
+
+        if (filtered.isNotEmpty() && (query.isNotBlank() || filter != TypeFilter.ALL)) {
+            item {
+                val net = filtered.sumOf {
+                    when (it.type) {
+                        "INCOME", "REFUND" -> it.amountMinor
+                        "EXPENSE" -> -it.amountMinor
+                        else -> 0L
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${filtered.size} matching transaction${if (filtered.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (net != 0L) {
+                        Text(
+                            "Net " + (if (net > 0) "+" else "−") + money(kotlin.math.abs(net)),
+                            style = MaterialTheme.typography.labelMedium.tabular(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (net > 0) FvColors.Income else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -167,15 +204,16 @@ fun ActivityScreen(
                     if (dayNet != 0L) {
                         Text(
                             (if (dayNet > 0) "+" else "−") + money(kotlin.math.abs(dayNet)),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.labelLarge.tabular(),
+                            color = if (dayNet > 0) FvColors.Income else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
             item(key = "group-$date") {
                 FvCard(contentPadding = 6.dp) {
-                    items.forEach { item ->
+                    items.forEachIndexed { index, item ->
+                        if (index > 0) FvInsetDivider(Modifier.padding(horizontal = 8.dp))
                         TransactionRow(item, onClick = { onTransactionClick(item) }, showDate = false)
                     }
                 }

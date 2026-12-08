@@ -3,8 +3,10 @@ package com.finvault.app.ui
 import com.finvault.app.platform.formatDecimal
 import com.finvault.app.platform.rememberPdfPicker
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.verticalScroll
@@ -15,27 +17,39 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.CurrencyBitcoin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,11 +60,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.finvault.app.data.local.HoldingEntity
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun PortfolioScreen(
     holdings: List<HoldingEntity>,
@@ -76,27 +91,30 @@ fun PortfolioScreen(
     onMatchReported: (com.finvault.app.data.local.AccountBalance) -> Unit = {},
     onAddBank: () -> Unit = {},
     refreshing: Boolean = false,
+    epfMinor: Long = 0L,
     epfContent: @Composable () -> Unit = {},
     loansContent: @Composable () -> Unit = {},
     summaryContent: @Composable () -> Unit = {}
 ) {
-    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var topSection by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var investSection by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
     var addingMetal by remember { mutableStateOf(false) }
     var addingCrypto by remember { mutableStateOf(false) }
     var addingUs by remember { mutableStateOf(false) }
     var addingManual by remember { mutableStateOf<String?>(null) }
+    var inspecting by remember { mutableStateOf<HoldingEntity?>(null) }
     var deleting by remember { mutableStateOf<HoldingEntity?>(null) }
-    // Gold & silver: refresh live every minute while that section is open.
-    androidx.compose.runtime.LaunchedEffect(section) {
-        while (section == 2) {
+    // Gold, crypto & US stocks: refresh live while that sub-section is open.
+    androidx.compose.runtime.LaunchedEffect(topSection, investSection) {
+        while (topSection == 0 && investSection == 2) {
             onLiveMetalRefresh()
             kotlinx.coroutines.delay(60_000)
         }
-        while (section == 3) {
+        while (topSection == 0 && investSection == 3) {
             onLiveCryptoRefresh()
             kotlinx.coroutines.delay(60_000)
         }
-        while (section == 4) {
+        while (topSection == 0 && investSection == 4) {
             onLiveUsRefresh()
             kotlinx.coroutines.delay(5 * 60_000)
         }
@@ -108,154 +126,120 @@ fun PortfolioScreen(
         if (bytes != null) pickedPdf = bytes
     }
 
-    val total = holdings.sumOf { it.valueMinor }
-    val mfTotal = holdings.filter { it.assetType == "MF" }.sumOf { it.valueMinor }
-    val metalTotal = holdings.filter { it.assetType == "GOLD" || it.assetType == "SILVER" }.sumOf { it.valueMinor }
-    val cryptoTotal = holdings.filter { it.assetType == "CRYPTO" }.sumOf { it.valueMinor }
-    val usTotal = holdings.filter { it.assetType == "US_STOCK" }.sumOf { it.valueMinor }
-    val stockTotal = total - mfTotal - metalTotal - cryptoTotal - usTotal
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp, end = 20.dp,
+            start = 16.dp, end = 16.dp,
             top = contentPadding.calculateTopPadding() + 4.dp,
             bottom = contentPadding.calculateBottomPadding() + 96.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { summaryContent() }
         item {
-            FvCard {
-                Text("INVESTMENTS", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                Text(money(total), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(10.dp))
-                NetWorthLine("Mutual funds", money(mfTotal), FvColors.Purple)
-                NetWorthLine("Stocks", money(stockTotal), FvColors.Blue)
-                NetWorthLine("Gold & silver", money(metalTotal), FvColors.Amber)
-                if (usTotal > 0) NetWorthLine("US stocks", money(usTotal), FvColors.Mint)
-                if (cryptoTotal > 0) NetWorthLine("Crypto", money(cryptoTotal), FvColors.Coral)
-                Spacer(Modifier.height(8.dp))
-                val asOf = holdings.map { it.priceDate }.filter { it.isNotBlank() }.distinct().take(2).joinToString(" / ")
-                Text(
-                    if (asOf.isNotEmpty()) "Prices last updated: ${asOf.replace("live ", "")}" else "Prices update daily.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(
-                        onClick = { pickPdf() },
-                        enabled = !busy,
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        if (busy && !refreshing) {
-                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            FitText("Importing…", style = MaterialTheme.typography.labelLarge, minSize = 10.sp)
-                        } else FitText("Import CAS PDF", style = MaterialTheme.typography.labelLarge, minSize = 10.sp)
-                    }
-                    OutlinedButton(
-                        onClick = onRefreshPrices,
-                        enabled = !busy && holdings.isNotEmpty(),
-                        shape = RoundedCornerShape(14.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        if (refreshing) {
-                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
-                            FitText("Updating…", style = MaterialTheme.typography.labelLarge, minSize = 10.sp)
-                        } else FitText("Update prices", style = MaterialTheme.typography.labelLarge, minSize = 10.sp)
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Get your CAS PDF from CAMS, KFintech or MF Central (funds) or CDSL / NSDL (stocks).",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            WealthOverviewCard(
+                balances = balances,
+                holdings = holdings,
+                epfMinor = epfMinor,
+                busy = busy,
+                refreshing = refreshing,
+                onImportCas = { pickPdf() },
+                onRefreshPrices = onRefreshPrices
+            )
         }
 
         item {
-            androidx.compose.material3.SecondaryScrollableTabRow(selectedTabIndex = section, edgePadding = 0.dp) {
-                listOf("MF", "Stocks", "Gold", "Crypto", "US Stocks", "EPF", "Loans", "Banks").forEachIndexed { i, label ->
-                    androidx.compose.material3.Tab(selected = section == i, onClick = { section = i }, text = { Text(label) })
+            val pillShape = RoundedCornerShape(FvRadius.Inner)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(pillShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), pillShape)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf("Invest", "EPF", "Loans", "Banks").forEachIndexed { i, label ->
+                    val active = topSection == i
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (active) MaterialTheme.colorScheme.primaryContainer
+                                else androidx.compose.ui.graphics.Color.Transparent
+                            )
+                            .clickable { topSection = i }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
 
-        if (section == 5) {
+        if (topSection == 1) {
             item { epfContent() }
             return@LazyColumn
         }
-        if (section == 6) {
+        if (topSection == 2) {
             item { loansContent() }
             return@LazyColumn
         }
-        if (section == 7) {
-            val cards = false
+        if (topSection == 3) {
             val accounts = visibleMoneyAccounts(balances).filter { it.accountType != "LIABILITY" }
             item {
                 SectionHeader(
-                    if (cards) "Credit cards · due now" else "Bank accounts",
-                    trailing = if (cards) money(accounts.sumOf { health[it.accountId]?.dueNowMinor ?: it.balanceMinor })
-                    else "+ Add account",
-                    onTrailingClick = if (cards) null else onAddBank
+                    "Bank accounts",
+                    trailing = "+ Add account",
+                    onTrailingClick = onAddBank
                 )
             }
             if (accounts.isEmpty()) {
                 item {
-                    Text(
-                        if (cards) "No credit cards added yet." else "No bank accounts added yet.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    FvCard {
+                        Text(
+                            "No bank accounts added yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 return@LazyColumn
             }
             item {
-                FvCard(contentPadding = 8.dp) {
-                    accounts.forEach { account ->
+                FvCard(contentPadding = 6.dp) {
+                    accounts.forEachIndexed { index, account ->
+                        if (index > 0) FvInsetDivider(Modifier.padding(horizontal = 8.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable { onAccountClick(account) }
-                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(FvRadius.Inner))
+                                .clickable { onAccountClick(account) }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconBadge(accountVisual(account.accountId))
-                            Spacer(Modifier.width(14.dp))
+                            Spacer(Modifier.width(12.dp))
                             val h = health[account.accountId]
                             Column(Modifier.weight(1f)) {
                                 Text(account.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                 Text(
-                                    if (cards) {
-                                        val newPart = h?.takeIf { it.newChargesMinor > 0 }?.let { "New spends ${money(it.newChargesMinor)}" }
-                                        val since = h?.newSinceMillis?.let { " since ${shortDate(it)}" }.orEmpty()
-                                        (newPart?.plus(since) ?: "No new spends$since")
-                                    } else "Balance",
+                                    "Tap to set balance",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                h?.statement?.let { st ->
-                                    val left = (st.totalDueMinor - h.paidSinceStatementMinor).coerceAtLeast(0)
-                                    Text(
-                                        (if (st.source == "Estimated") "Est. bill " else "Last bill ") + money(st.totalDueMinor) +
-                                                (st.dueDateMillis?.let { " · due ${shortDate(it)}" } ?: "") +
-                                                if (left == 0L) " · Paid ✓" else " · ${money(left)} to pay",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (left == 0L) FvColors.Income else FvColors.Amber
-                                    )
-                                }
                                 h?.differenceMinor?.takeIf { com.finvault.app.Features.AUTO_IMPORT }?.let { diff ->
-                                    val source = if (account.accountType == "LIABILITY") "statement" else "bank"
                                     Text(
-                                        if (diff == 0L) "Matches $source ✓"
-                                        else "${money(kotlin.math.abs(diff))} ${if (diff > 0) "more" else "less"} than $source" +
+                                        if (diff == 0L) "Matches bank ✓"
+                                        else "${money(kotlin.math.abs(diff))} ${if (diff > 0) "more" else "less"} than bank" +
                                                 (h.reportedAt?.let { " (${shortDate(it)})" } ?: "") + " — a transaction may be missing",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (diff == 0L) FvColors.Income else FvColors.Coral
@@ -264,13 +248,22 @@ fun PortfolioScreen(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    money(if (cards) h?.dueNowMinor ?: account.balanceMinor else account.balanceMinor),
-                                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, softWrap = false
+                                    money(account.balanceMinor),
+                                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                                    fontWeight = FontWeight.SemiBold,
+                                    softWrap = false
                                 )
                                 if (com.finvault.app.Features.AUTO_IMPORT && (h?.differenceMinor ?: 0L) != 0L) {
                                     TextButton(onClick = { onMatchReported(account) }) { Text("Match") }
                                 }
                             }
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -278,7 +271,29 @@ fun PortfolioScreen(
             return@LazyColumn
         }
 
-        val shown = when (section) {
+        val counts = listOf(
+            holdings.count { it.assetType == "MF" },
+            holdings.count { it.assetType == "STOCK" },
+            holdings.count { it.assetType == "GOLD" || it.assetType == "SILVER" },
+            holdings.count { it.assetType == "CRYPTO" },
+            holdings.count { it.assetType == "US_STOCK" }
+        )
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val labels = listOf("MF", "Stocks", "Gold", "Crypto", "US Stocks")
+                items(labels.size) { i ->
+                    val count = counts[i]
+                    FilterChip(
+                        selected = investSection == i,
+                        onClick = { investSection = i },
+                        label = { Text(if (count > 0) "${labels[i]} · $count" else labels[i]) },
+                        shape = RoundedCornerShape(FvRadius.Control)
+                    )
+                }
+            }
+        }
+
+        val shown = when (investSection) {
             0 -> holdings.filter { it.assetType == "MF" }
             1 -> holdings.filter { it.assetType == "STOCK" }
             3 -> holdings.filter { it.assetType == "CRYPTO" }
@@ -288,14 +303,15 @@ fun PortfolioScreen(
 
         item {
             SectionHeader(
-                when (section) { 0 -> "MF"; 1 -> "Stocks"; 3 -> "Crypto"; 4 -> "US stocks"; else -> "Gold & Silver" } + " · " + money(shown.sumOf { it.valueMinor }),
+                when (investSection) { 0 -> "MF"; 1 -> "Stocks"; 3 -> "Crypto"; 4 -> "US stocks"; else -> "Gold & Silver" } + " · " + money(shown.sumOf { it.valueMinor }),
                 trailing = shown.size.toString()
             )
         }
-        if (section == 2) {
+        if (investSection == 2) {
             item {
                 Column {
-                    Button(onClick = { addingMetal = true }, shape = RoundedCornerShape(14.dp)) { Text("Add gold / silver") }
+                    Button(onClick = { addingMetal = true }, shape = RoundedCornerShape(FvRadius.Control)) { Text("Add gold / silver") }
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         "Live Indian price incl. 3% GST, updated every minute.",
                         style = MaterialTheme.typography.labelSmall,
@@ -304,39 +320,42 @@ fun PortfolioScreen(
                 }
             }
         }
-        if (section == 3) {
+        if (investSection == 3) {
             item {
                 Column {
-                    Button(onClick = { addingCrypto = true }, shape = RoundedCornerShape(14.dp)) { Text("Add crypto") }
+                    Button(onClick = { addingCrypto = true }, shape = RoundedCornerShape(FvRadius.Control)) { Text("Add crypto") }
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "Live price, updated every minute. Tap a coin to remove it.",
+                        "Live price, updated every minute. Tap a coin for details.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
-        if (section == 0 || section == 1) {
+        if (investSection == 0 || investSection == 1) {
             item {
                 Column {
-                    Button(onClick = { addingManual = if (section == 0) "MF" else "STOCK" }, shape = RoundedCornerShape(14.dp)) {
-                        Text(if (section == 0) "Add fund" else "Add stock")
+                    Button(onClick = { addingManual = if (investSection == 0) "MF" else "STOCK" }, shape = RoundedCornerShape(FvRadius.Control)) {
+                        Text(if (investSection == 0) "Add fund" else "Add stock")
                     }
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        if (section == 0) "Search by fund name and enter your units. Valued at the latest NAV. Tap a fund you added to remove it."
-                        else "Search by NSE symbol or company name and enter your shares. Valued at the latest close. Tap a stock you added to remove it.",
+                        if (investSection == 0) "Search by fund name and enter your units. Valued at the latest NAV."
+                        else "Search by NSE symbol or company name and enter your shares. Valued at the latest close.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
-        if (section == 4) {
+        if (investSection == 4) {
             item {
                 Column {
-                    Button(onClick = { addingUs = true }, shape = RoundedCornerShape(14.dp)) { Text("Add US stock / ETF") }
+                    Button(onClick = { addingUs = true }, shape = RoundedCornerShape(FvRadius.Control)) { Text("Add US stock / ETF") }
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "Shown in ₹ at today's dollar rate. Tap a stock to remove it.",
+                        "Shown in ₹ at today's dollar rate. Tap a stock for details.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -345,26 +364,33 @@ fun PortfolioScreen(
         }
         if (shown.isNotEmpty()) {
             item {
-                FvCard(contentPadding = 8.dp) {
-                    shown.forEach { h ->
-                        Box(Modifier.clickable { if (h.assetType == "GOLD" || h.assetType == "SILVER" || h.assetType == "CRYPTO" || h.assetType == "US_STOCK" || h.source == "Manual") deleting = h }) { HoldingRow(h) }
+                FvCard(contentPadding = 6.dp) {
+                    shown.forEachIndexed { index, h ->
+                        if (index > 0) FvInsetDivider(Modifier.padding(horizontal = 8.dp))
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(FvRadius.Inner))
+                                .clickable { inspecting = h }
+                        ) { HoldingRow(h) }
                     }
                 }
             }
         } else {
             item {
-                Text(
-                    when (section) {
-                        2 -> "No gold or silver added yet."
-                        3 -> "No crypto added yet."
-                        4 -> "No US stocks added yet."
-                        0 -> "No funds yet. Add one or import a CAS PDF."
-                        1 -> "No stocks yet. Add one or import a CAS PDF."
-                        else -> "Nothing here yet. Import a CAS PDF."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                FvCard {
+                    Text(
+                        when (investSection) {
+                            2 -> "No gold or silver added yet."
+                            3 -> "No crypto added yet."
+                            4 -> "No US stocks added yet."
+                            0 -> "No funds yet. Add one or import a CAS PDF."
+                            1 -> "No stocks yet. Add one or import a CAS PDF."
+                            else -> "Nothing here yet. Import a CAS PDF."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -507,6 +533,18 @@ fun PortfolioScreen(
         )
     }
 
+    inspecting?.let { h ->
+        HoldingDetailSheet(
+            holding = h,
+            canRemove = h.assetType == "GOLD" || h.assetType == "SILVER" || h.assetType == "CRYPTO" || h.assetType == "US_STOCK" || h.source == "Manual",
+            onDismiss = { inspecting = null },
+            onRemove = {
+                inspecting = null
+                deleting = h
+            }
+        )
+    }
+
     deleting?.let { h ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -546,25 +584,27 @@ fun PortfolioScreen(
     }
 }
 
+private fun holdingVisual(assetType: String): Visual = when (assetType) {
+    "MF" -> Visual(Icons.AutoMirrored.Rounded.TrendingUp, FvColors.Purple)
+    "GOLD" -> Visual(Icons.AutoMirrored.Rounded.ShowChart, FvColors.Amber)
+    "SILVER" -> Visual(Icons.AutoMirrored.Rounded.ShowChart, FvColors.Slate)
+    "CRYPTO" -> Visual(Icons.Rounded.CurrencyBitcoin, FvColors.Orange)
+    "US_STOCK" -> Visual(Icons.AutoMirrored.Rounded.ShowChart, FvColors.Blue)
+    else -> Visual(Icons.AutoMirrored.Rounded.ShowChart, FvColors.Sky)
+}
+
 @Composable
 private fun HoldingRow(holding: HoldingEntity) {
-    val visual = when (holding.assetType) {
-        "MF" -> Visual(Icons.AutoMirrored.Rounded.TrendingUp, FvColors.Purple)
-        "GOLD" -> Visual(Icons.Rounded.ShowChart, FvColors.Amber)
-        "SILVER" -> Visual(Icons.Rounded.ShowChart, FvColors.Slate)
-        "CRYPTO" -> Visual(Icons.Rounded.CurrencyBitcoin, FvColors.Orange)
-        "US_STOCK" -> Visual(Icons.Rounded.ShowChart, FvColors.Blue)
-        else -> Visual(Icons.Rounded.ShowChart, FvColors.Sky)
-    }
+    val visual = holdingVisual(holding.assetType)
     val isMetal = holding.assetType == "GOLD" || holding.assetType == "SILVER"
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconBadge(visual)
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(holding.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2)
+            Text(holding.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 if (isMetal) "₹${formatDecimal(holding.price, 2)}/g (999) · ${holding.priceDate.ifBlank { "price pending" }}"
                 else if (holding.assetType == "US_STOCK") "${formatDecimal(holding.units, 4).trimEnd('0').trimEnd('.')} × ${holding.priceDate}"
@@ -574,7 +614,97 @@ private fun HoldingRow(holding: HoldingEntity) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Text(money(holding.valueMinor), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(8.dp))
+        Text(money(holding.valueMinor), style = MaterialTheme.typography.bodyMedium.tabular(), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HoldingDetailSheet(
+    holding: HoldingEntity,
+    canRemove: Boolean,
+    onDismiss: () -> Unit,
+    onRemove: () -> Unit
+) {
+    val visual = holdingVisual(holding.assetType)
+    val typeLabel = when (holding.assetType) {
+        "MF" -> "Mutual fund"
+        "GOLD" -> "Gold"
+        "SILVER" -> "Silver"
+        "CRYPTO" -> "Crypto"
+        "US_STOCK" -> "US stock / ETF"
+        else -> "Stock"
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            IconBadge(visual, size = 56.dp, iconSize = 28.dp)
+            Spacer(Modifier.height(12.dp))
+            Pill(text = typeLabel, color = visual.color)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                holding.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                money(holding.valueMinor),
+                style = MaterialTheme.typography.headlineMedium.tabular(),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(Modifier.height(16.dp))
+            FvCard(contentPadding = 14.dp) {
+                HoldingDetailRow("Quantity", formatDecimal(holding.units, if (holding.assetType == "US_STOCK") 4 else 3))
+                HoldingDetailRow("Price", "₹${formatDecimal(holding.price, 2)}")
+                if (holding.priceDate.isNotBlank()) HoldingDetailRow("Updated", holding.priceDate)
+                HoldingDetailRow("Source", holding.source.ifBlank { "CAS" })
+            }
+            Spacer(Modifier.height(16.dp))
+            if (canRemove) {
+                OutlinedButton(
+                    onClick = onRemove,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(FvRadius.Inner),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Remove holding")
+                }
+            } else {
+                Text(
+                    "Imported from CAS. Re-import a newer CAS PDF to update or remove.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun HoldingDetailRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium.tabular(), fontWeight = FontWeight.Medium)
     }
 }
 
@@ -757,5 +887,135 @@ private fun SearchRow(
             Text(price, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(date, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun WealthOverviewCard(
+    balances: List<com.finvault.app.data.local.AccountBalance>,
+    holdings: List<HoldingEntity>,
+    epfMinor: Long,
+    busy: Boolean,
+    refreshing: Boolean,
+    onImportCas: () -> Unit,
+    onRefreshPrices: () -> Unit
+) {
+    val totalHoldings = holdings.sumOf { it.valueMinor }
+    val investedAtCost = balances.firstOrNull { it.accountId == com.finvault.app.data.repository.FinVaultRepository.INVESTMENTS }?.balanceMinor ?: 0L
+    val investmentsVal = if (totalHoldings > 0) totalHoldings else investedAtCost
+
+    val bankAndCash = balances
+        .filter { it.accountType == "ASSET" && it.accountId != com.finvault.app.data.repository.FinVaultRepository.INVESTMENTS && it.isOwned }
+        .sumOf { it.balanceMinor }
+    val cardDues = balances.filter { it.accountType == "LIABILITY" && it.isOwned && !it.accountId.startsWith("loan_") }
+        .sumOf { it.balanceMinor }
+    val loans = balances.filter { it.accountId.startsWith("loan_") && it.balanceMinor > 0 }
+        .sumOf { it.balanceMinor }
+
+    val totalAssets = bankAndCash + investmentsVal + epfMinor
+    val totalLiabilities = cardDues + loans
+
+    val asOf = holdings.map { it.priceDate }.filter { it.isNotBlank() }.distinct().take(2).joinToString(" / ")
+
+    val assetParts = listOf(
+        bankAndCash.coerceAtLeast(0L) to FvColors.Blue,
+        investmentsVal.coerceAtLeast(0L) to FvColors.Purple,
+        epfMinor.coerceAtLeast(0L) to FvColors.Mint
+    ).filter { it.first > 0L }
+
+    FvCard(contentPadding = 16.dp) {
+        Text("ASSETS & LIABILITIES", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("ASSETS", style = MaterialTheme.typography.labelSmall, color = FvColors.Mint, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+                FitText(
+                    money(totalAssets),
+                    style = MaterialTheme.typography.titleLarge.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = FvColors.Mint
+                )
+            }
+            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                Text("LIABILITIES", style = MaterialTheme.typography.labelSmall, color = FvColors.Coral, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+                FitText(
+                    money(totalLiabilities),
+                    style = MaterialTheme.typography.titleLarge.tabular(),
+                    fontWeight = FontWeight.Bold,
+                    color = FvColors.Coral
+                )
+            }
+        }
+        if (assetParts.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            val assetBarTotal = assetParts.sumOf { it.first }.toFloat().coerceAtLeast(1f)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                assetParts.forEach { (amount, color) ->
+                    Box(
+                        Modifier
+                            .weight((amount / assetBarTotal).coerceAtLeast(0.03f))
+                            .fillMaxHeight()
+                            .background(color)
+                    )
+                }
+            }
+        }
+        FvInsetDivider(Modifier.padding(vertical = 10.dp))
+
+        NetWorthLine("Bank & cash", money(bankAndCash), FvColors.Blue)
+        NetWorthLine(if (totalHoldings > 0) "Investments" else "Invested (cost)", money(investmentsVal), FvColors.Purple)
+        if (epfMinor > 0) NetWorthLine("EPF", money(epfMinor), FvColors.Mint)
+        if (cardDues > 0) NetWorthLine("Card dues", money(cardDues), FvColors.Coral)
+        if (loans > 0) NetWorthLine("Loans", money(loans), FvColors.Amber)
+
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = onImportCas,
+                enabled = !busy,
+                shape = RoundedCornerShape(FvRadius.Control),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                modifier = Modifier.weight(1f).height(40.dp)
+            ) {
+                if (busy && !refreshing) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                    FitText("Importing…", style = MaterialTheme.typography.labelMedium, minSize = 9.sp)
+                } else FitText("Import CAS PDF", style = MaterialTheme.typography.labelMedium, minSize = 9.sp)
+            }
+            OutlinedButton(
+                onClick = onRefreshPrices,
+                enabled = !busy && holdings.isNotEmpty(),
+                shape = RoundedCornerShape(FvRadius.Control),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                modifier = Modifier.weight(1f).height(40.dp)
+            ) {
+                if (refreshing) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                    FitText("Updating…", style = MaterialTheme.typography.labelMedium, minSize = 9.sp)
+                } else FitText("Update prices", style = MaterialTheme.typography.labelMedium, minSize = 9.sp)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (asOf.isNotEmpty()) "Prices last updated: ${asOf.replace("live ", "")}" else "Prices update daily.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

@@ -1,6 +1,8 @@
 package com.finvault.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.FlowRow
@@ -145,20 +147,30 @@ fun FvCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
-    contentPadding: Dp = 18.dp,
+    border: BorderStroke? = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    contentPadding: Dp = 16.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(FvRadius.Card)
     val colors = CardDefaults.cardColors(containerColor = containerColor)
     if (onClick != null) {
-        Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors) {
+        Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, border = border) {
             Column(Modifier.padding(contentPadding), content = content)
         }
     } else {
-        Card(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors) {
+        Card(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors, border = border) {
             Column(Modifier.padding(contentPadding), content = content)
         }
     }
+}
+
+@Composable
+fun FvInsetDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier,
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+    )
 }
 
 @Composable
@@ -171,7 +183,7 @@ fun SectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 8.dp),
+            .padding(top = 6.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -183,11 +195,26 @@ fun SectionHeader(
         )
         if (trailing != null) {
             if (onTrailingClick != null) {
-                TextButton(onClick = onTrailingClick) { Text(trailing, maxLines = 1, softWrap = false) }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .clickable(onClick = onTrailingClick)
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        trailing,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             } else {
                 Text(
                     trailing,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.tabular(),
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -198,14 +225,16 @@ fun SectionHeader(
 @Composable
 fun IconBadge(
     visual: Visual,
-    size: Dp = 42.dp,
-    iconSize: Dp = 22.dp
+    size: Dp = 40.dp,
+    iconSize: Dp = 20.dp
 ) {
+    val shape = RoundedCornerShape(size * 0.32f)
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(size / 3))
-            .background(visual.color.copy(alpha = 0.16f)),
+            .clip(shape)
+            .background(visual.color.copy(alpha = 0.14f))
+            .border(1.dp, visual.color.copy(alpha = 0.22f), shape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -251,18 +280,18 @@ fun TransactionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(FvRadius.Inner))
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconBadge(transactionVisual(item))
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     item.title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -274,10 +303,11 @@ fun TransactionRow(
                         Icons.Rounded.Sms,
                         contentDescription = "From SMS",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
+            Spacer(Modifier.height(1.dp))
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -289,9 +319,11 @@ fun TransactionRow(
         Spacer(Modifier.width(12.dp))
         Text(
             "$sign${money(item.amountMinor)}",
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium.tabular(),
             fontWeight = FontWeight.SemiBold,
-            color = color
+            color = color,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -340,15 +372,20 @@ fun MonthSwitcher(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     )
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        FilledTonalIconButton(onClick = onPrevious, colors = buttonColors) {
-            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month")
+        FilledTonalIconButton(onClick = onPrevious, colors = buttonColors, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous month", modifier = Modifier.size(20.dp))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.titleMedium)
+            Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             if (month == currentYearMonth()) {
                 Text(
                     "This month",
@@ -357,8 +394,8 @@ fun MonthSwitcher(
                 )
             }
         }
-        FilledTonalIconButton(onClick = onNext, enabled = canGoNext, colors = buttonColors) {
-            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month")
+        FilledTonalIconButton(onClick = onNext, enabled = canGoNext, colors = buttonColors, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Rounded.ChevronRight, contentDescription = "Next month", modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -466,7 +503,7 @@ fun MonthBreakdown(
                     left < 0L -> Triple("−" + money(-left, compact = true), "over", FvColors.Expense)
                     else -> Triple(money(left, compact = true), "left", MaterialTheme.colorScheme.onSurface)
                 }
-                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+                Text(value, style = MaterialTheme.typography.titleMedium.tabular(), fontWeight = FontWeight.Bold, color = color, maxLines = 1)
                 Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -478,10 +515,10 @@ fun MonthBreakdown(
                 incomeMinor > 0L && left >= 0L -> LegendLine(FvColors.Income, "Left", money(left), percentOf(left, base))
                 incomeMinor > 0L -> LegendLine(null, "Over by", money(-left), "", FvColors.Expense)
             }
-            HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            FvInsetDivider(Modifier.padding(top = 8.dp))
             Text(
                 if (incomeMinor > 0L) "of ${money(incomeMinor)} earned" else "No income recorded yet",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp)
             )
@@ -490,7 +527,7 @@ fun MonthBreakdown(
 
     val spentOn = categories.filter { it.amountMinor > 0L }.sortedByDescending { it.amountMinor }
     if (spentOn.isNotEmpty()) {
-        HorizontalDivider(Modifier.padding(top = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        FvInsetDivider(Modifier.padding(top = 14.dp))
         Text(
             "SPENT ON", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 14.dp, bottom = 8.dp)
@@ -542,14 +579,14 @@ private fun LegendLine(dot: Color?, label: String, amount: String, percent: Stri
         Spacer(Modifier.width(6.dp))
         FitText(
             amount,
-            style = MaterialTheme.typography.bodyMedium.copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
+            style = MaterialTheme.typography.bodyMedium.tabular().copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
             fontWeight = FontWeight.SemiBold,
             color = textColor ?: MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
             minSize = 10.sp
         )
         Text(
-            percent, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            percent, style = MaterialTheme.typography.labelSmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.width(38.dp), maxLines = 1
         )
     }

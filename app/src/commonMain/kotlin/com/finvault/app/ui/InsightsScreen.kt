@@ -18,7 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,7 +82,8 @@ fun InsightsScreen(
     onNextMonth: () -> Unit,
     onSelectMonth: (YearMonth) -> Unit,
     onOpenSms: () -> Unit,
-    onTransactionClick: (TransactionListItem) -> Unit
+    onTransactionClick: (TransactionListItem) -> Unit,
+    topSlot: (@Composable () -> Unit)? = null
 ) {
     val trendByMonth = trend.associate { it.monthKey to it.expenseMinor }
     val chartMonths = (5 downTo 0).map { trendWindowEnd(month).addMonths(-it) }
@@ -93,13 +96,14 @@ fun InsightsScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
+            start = 16.dp,
+            end = 16.dp,
             top = contentPadding.calculateTopPadding() + 4.dp,
             bottom = contentPadding.calculateBottomPadding() + 96.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (topSlot != null) item { topSlot() }
         item {
             MonthSwitcher(month = month, onPrevious = onPreviousMonth, onNext = onNextMonth)
         }
@@ -148,8 +152,9 @@ fun InsightsScreen(
             }
         } else {
             item {
-                FvCard(contentPadding = 8.dp) {
-                    sortedTransactions.forEach { item ->
+                FvCard(contentPadding = 6.dp) {
+                    sortedTransactions.forEachIndexed { index, item ->
+                        if (index > 0) FvInsetDivider(Modifier.padding(horizontal = 8.dp))
                         TransactionRow(item, onClick = { onTransactionClick(item) })
                     }
                 }
@@ -324,21 +329,21 @@ private fun SummaryCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             FitText(
                 money(summary.expenseMinor),
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.displaySmall.tabular(),
                 modifier = Modifier.weight(1f, fill = false)
             )
             Spacer(Modifier.width(10.dp))
             ChangePill(summary.expenseMinor, previousExpense)
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Metric(Modifier.weight(1f), "Income", money(summary.incomeMinor), FvColors.Income, onIncomeClick)
             Metric(Modifier.weight(1f), "Invested", money(summary.investmentMinor), FvColors.Invest, onInvestedClick)
         }
 
-        Spacer(Modifier.height(16.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(14.dp))
+        FvInsetDivider()
         Spacer(Modifier.height(14.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -350,7 +355,7 @@ private fun SummaryCard(
                 )
                 FitText(
                     money(remaining),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.tabular(),
                     color = if (remaining >= 0) FvColors.Income else FvColors.Expense
                 )
             }
@@ -363,7 +368,7 @@ private fun SummaryCard(
                     )
                     Text(
                         "${(savingsRate * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.tabular(),
                         color = if (savingsRate >= 0) FvColors.Income else FvColors.Expense
                     )
                 }
@@ -395,12 +400,14 @@ private fun ChangePill(current: Long, previous: Long) {
 
 @Composable
 private fun Metric(modifier: Modifier, label: String, value: String, color: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(FvRadius.Inner)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), shape)
             .clickable(onClick = onClick)
-            .padding(14.dp)
+            .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -409,7 +416,7 @@ private fun Metric(modifier: Modifier, label: String, value: String, color: Colo
                 tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.height(4.dp))
-        FitText(value, style = MaterialTheme.typography.titleMedium, color = color)
+        FitText(value, style = MaterialTheme.typography.titleMedium.tabular(), color = color)
     }
 }
 
@@ -480,7 +487,13 @@ private fun PaymentAccountCard(transactions: List<TransactionListItem>) {
                             modifier = Modifier.weight(1f)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(money(row.amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                        Text(
+                            money(row.amount),
+                            style = MaterialTheme.typography.bodyMedium.tabular(),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -488,7 +501,7 @@ private fun PaymentAccountCard(transactions: List<TransactionListItem>) {
                         Spacer(Modifier.width(10.dp))
                         Text(
                             "${(share * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.width(34.dp),
                             textAlign = TextAlign.End
@@ -510,7 +523,12 @@ private fun CategoryCard(
     onCategoryClick: (MonthlyCategoryTotal) -> Unit
 ) {
     FvCard {
-        Text("WHERE IT WENT · TAP TO SEE", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("WHERE IT WENT", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            if (categories.isNotEmpty() && totalExpense > 0L) {
+                Text("Tap row for details", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Spacer(Modifier.height(14.dp))
 
         if (categories.isEmpty() || totalExpense <= 0L) {
@@ -526,7 +544,7 @@ private fun CategoryCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(12.dp)
+                .height(10.dp)
                 .clip(CircleShape),
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -541,7 +559,7 @@ private fun CategoryCard(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         categories.forEach { category ->
             val share = category.amountMinor.toFloat() / totalExpense
@@ -549,7 +567,7 @@ private fun CategoryCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(FvRadius.Inner))
                     .clickable { onCategoryClick(category) }
                     .padding(vertical = 7.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -567,9 +585,16 @@ private fun CategoryCard(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             money(category.amountMinor),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.tabular(),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1, softWrap = false
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                     Spacer(Modifier.height(6.dp))
@@ -583,7 +608,7 @@ private fun CategoryCard(
                         Spacer(Modifier.width(10.dp))
                         Text(
                             "${(share * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.width(34.dp),
                             textAlign = TextAlign.End
@@ -615,10 +640,9 @@ private fun TrendCard(
                 modifier = Modifier.weight(1f)
             )
             if (average > 0) {
-                Text(
-                    "Avg ${money(average, compact = true)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Pill(
+                    text = "Avg ${money(average, compact = true)}",
+                    color = FvColors.Slate
                 )
             }
         }
@@ -655,7 +679,7 @@ private fun TrendCard(
                 ) {
                     Text(
                         if (value > 0) money(value, compact = true) else "",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
                         color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )

@@ -86,6 +86,17 @@ under the right section, with the enforcing code location. Update existing lines
 - Cards tab card row: name (up to 2 lines, "Card" dropped from "Bank Card ••1234") and bill line on the left,
   Bill due amount on the right; "spent after bill · next bill" on its own full-width line below — the name
   never wraps word by word or loses its last digits. — `CardsScreen`
+- Visual craft & consistency: cards use subtle `outlineVariant` hairline borders (`FvCard`), grouped rows use
+  `FvInsetDivider`, and currency/percentage figures use tabular lining numerals (`TextStyle.tabular()`).
+  Semantic colors stay consistent across Home and Wealth (Bank & cash = Blue, Investments = Purple,
+  EPF = Mint, Card dues = Coral, Spent after bill / Loans = Amber). — `ui/Theme.kt`, `ui/Components.kt`,
+  `ui/HomeScreen.kt`, `ui/PortfolioScreen.kt`
+- Clean navigation & safe actions: `TopAppBar` titles match tab names (`Wealth`), `InsightsModeTabs` sits
+  inside Insights/Activity instead of crowding the app bar, Home `AccountsRow` uses full-width rows with
+  `+ Add` in the header so card dues never truncate, `CardsScreen` tucks `"Delete card"` at the bottom of
+  expanded cards, and `PortfolioScreen` uses 4 visible top pills (`Invest`, `EPF`, `Loans`, `Banks`) plus
+  `HoldingDetailSheet` on tap instead of jumping straight to delete. — `App.kt`, `ui/HomeScreen.kt`,
+  `ui/CardsScreen.kt`, `ui/PortfolioScreen.kt`, `ui/ActivityScreen.kt`
 
 ## Accounts and cards: count only real ones
 - **Never count an account that isn't proven yours.** An account made from alerts is POSSIBLE until one of
@@ -143,10 +154,7 @@ under the right section, with the enforcing code location. Update existing lines
 - A due the user enters counts even when the card has no billing day yet. — `CardDueCalculator.noBill`,
   `noBillingDay_manualDueIsTheBill`
 - No email transactions in v1 (Gmail sync and the mail notification listener are off).
-- Wealth tab (v1): no bank "Match" / mismatch line (it compares with SMS balances). Header shows MF / Stocks /
-  Gold & silver (+ US stocks / Crypto) as dot rows, not a paragraph. Import CAS and Update prices are equal-width,
-  same height; while prices update the button shows a spinner + "Updating…" (import: "Importing…").
-  — `PortfolioScreen`, `PortfolioViewModel.refreshing`
+- Wealth tab (v1): Assets & Liabilities overview card shows Assets (Bank & cash + Investments + EPF) and Liabilities (Card dues + Loans) separately in bold metrics without calculating/showing negative Net Worth. 'Updated: [date]' text sits at the bottom below the action buttons. Category breakdown (MF, Stocks, Gold, EPF, Bank) uses clean structured rows with color dots. — `ui/PortfolioScreen.kt` (`WealthOverviewCard`), `App.kt`
 
 ## Multiplatform (Android + iOS)
 - One codebase: Kotlin Multiplatform + Compose Multiplatform. All screens, logic, DB (Room KMP) and price fetching live in

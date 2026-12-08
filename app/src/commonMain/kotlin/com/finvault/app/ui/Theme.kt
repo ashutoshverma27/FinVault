@@ -8,18 +8,26 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+object FvRadius {
+    val Card = 20.dp
+    val Hero = 24.dp
+    val Inner = 14.dp
+    val Control = 12.dp
+}
+
 object FvColors {
-    val Background = Color(0xFF0A0F14)
-    val Surface = Color(0xFF111920)
-    val SurfaceContainer = Color(0xFF16212A)
-    val SurfaceContainerHigh = Color(0xFF1C2833)
-    val SurfaceVariant = Color(0xFF223140)
-    val Outline = Color(0xFF3A4A58)
-    val OutlineVariant = Color(0xFF26343F)
-    val OnSurface = Color(0xFFE8EEF2)
-    val OnSurfaceVariant = Color(0xFF93A4B2)
+    val Background = Color(0xFF080C10)
+    val Surface = Color(0xFF0E141B)
+    val SurfaceContainer = Color(0xFF131B24)
+    val SurfaceContainerHigh = Color(0xFF1A2430)
+    val SurfaceVariant = Color(0xFF222E3D)
+    val Outline = Color(0xFF364556)
+    val OutlineVariant = Color(0xFF222D39)
+    val OnSurface = Color(0xFFEDF2F7)
+    val OnSurfaceVariant = Color(0xFF8C9EAE)
 
     val Mint = Color(0xFF5FE0B0)
     val MintContainer = Color(0xFF0E3A2E)
@@ -98,8 +106,11 @@ private val typography = Typography(
 val EyebrowStyle: TextStyle
     @Composable get() = MaterialTheme.typography.labelMedium.copy(
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.2.sp
+        letterSpacing = 1.1.sp
     )
+
+/** Applies tabular lining numerals so currency columns stay aligned. */
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
 /** When true, monetary amounts are masked (privacy mode). */
 val LocalHideAmounts = staticCompositionLocalOf { false }

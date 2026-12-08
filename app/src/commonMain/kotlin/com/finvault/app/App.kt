@@ -4,7 +4,17 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalance
@@ -26,9 +36,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -45,8 +52,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.finvault.app.data.local.MonthlySummary
@@ -57,6 +68,8 @@ import com.finvault.app.invest.PortfolioViewModel
 import com.finvault.app.platform.currentYearMonth
 import com.finvault.app.ui.ActivityScreen
 import com.finvault.app.ui.FinVaultTheme
+import com.finvault.app.ui.FvInsetDivider
+import com.finvault.app.ui.FvRadius
 import com.finvault.app.ui.HomeScreen
 import com.finvault.app.ui.InsightsScreen
 import com.finvault.app.ui.LocalHideAmounts
@@ -102,7 +115,7 @@ private enum class Tab(val label: String, val title: String, val icon: ImageVect
     INSIGHTS("Insights", "Insights", Icons.Rounded.Insights),
     INBOX("Inbox", "Inbox", Icons.Rounded.Inbox),
     CARDS("Cards", "Credit cards", Icons.Rounded.CreditCard),
-    PORTFOLIO("Wealth", "Investments", Icons.Rounded.AccountBalance)
+    PORTFOLIO("Wealth", "Wealth", Icons.Rounded.AccountBalance)
 }
 
 private enum class InsightsView(val label: String) { MONTHLY("Overview"), TRANSACTIONS("Transactions") }
@@ -219,18 +232,7 @@ fun FinVaultApp(
             topBar = {
                 TopAppBar(
                     title = {
-                        if (tab == Tab.INSIGHTS) {
-                            SingleChoiceSegmentedButtonRow {
-                                InsightsView.entries.forEachIndexed { index, view ->
-                                    SegmentedButton(
-                                        selected = insightsView == view,
-                                        onClick = { insightsView = view },
-                                        shape = SegmentedButtonDefaults.itemShape(index, InsightsView.entries.size),
-                                        icon = {}
-                                    ) { Text(view.label) }
-                                }
-                            }
-                        } else Text(
+                        Text(
                             tab.title,
                             style = if (tab == Tab.HOME) MaterialTheme.typography.headlineMedium
                             else MaterialTheme.typography.headlineSmall
@@ -246,7 +248,7 @@ fun FinVaultApp(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
-                        scrolledContainerColor = MaterialTheme.colorScheme.background
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface
                     )
                 )
             },
@@ -258,6 +260,7 @@ fun FinVaultApp(
                 ) {
                     FloatingActionButton(
                         onClick = { showAddSheet = true },
+                        shape = RoundedCornerShape(16.dp),
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ) {
@@ -266,28 +269,32 @@ fun FinVaultApp(
                 }
             },
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Tab.entries.filter { (Features.AUTO_IMPORT && inbox != null) || it != Tab.INBOX }.forEach { item ->
-                        NavigationBarItem(
-                            selected = tab == item,
-                            onClick = { if (item == Tab.INSIGHTS) openInsights() else tab = item },
-                            icon = {
-                                if (item == Tab.INBOX && smsBadgeCount > 0) {
-                                    BadgedBox(badge = {
-                                        Badge { Text(if (smsBadgeCount > 99) "99+" else smsBadgeCount.toString()) }
-                                    }) {
+                Column {
+                    FvInsetDivider()
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                        Tab.entries.filter { (Features.AUTO_IMPORT && inbox != null) || it != Tab.INBOX }.forEach { item ->
+                            NavigationBarItem(
+                                selected = tab == item,
+                                onClick = { if (item == Tab.INSIGHTS) openInsights() else tab = item },
+                                icon = {
+                                    if (item == Tab.INBOX && smsBadgeCount > 0) {
+                                        BadgedBox(badge = {
+                                            Badge { Text(if (smsBadgeCount > 99) "99+" else smsBadgeCount.toString()) }
+                                        }) {
+                                            Icon(item.icon, contentDescription = item.label)
+                                        }
+                                    } else {
                                         Icon(item.icon, contentDescription = item.label)
                                     }
-                                } else {
-                                    Icon(item.icon, contentDescription = item.label)
-                                }
-                            },
-                            label = { Text(item.label) },
-                            colors = NavigationBarItemDefaults.colors(
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                },
+                                label = { Text(item.label, maxLines = 1, softWrap = false) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary
+                                )
                             )
-                        )
+                        }
                     }
                 }
             }
@@ -327,7 +334,8 @@ fun FinVaultApp(
                     "INSIGHTS_TRANSACTIONS" -> ActivityScreen(
                         transactions = transactions,
                         contentPadding = padding,
-                        onTransactionClick = { selectedTransaction = it }
+                        onTransactionClick = { selectedTransaction = it },
+                        topSlot = { InsightsModeTabs(insightsView) { insightsView = it } }
                     )
 
                     "INSIGHTS_MONTHLY" -> InsightsScreen(
@@ -342,7 +350,8 @@ fun FinVaultApp(
                         onNextMonth = monthlyViewModel::nextMonth,
                         onSelectMonth = monthlyViewModel::selectMonth,
                         onOpenSms = { tab = Tab.INBOX },
-                        onTransactionClick = { selectedTransaction = it }
+                        onTransactionClick = { selectedTransaction = it },
+                        topSlot = { InsightsModeTabs(insightsView) { insightsView = it } }
                     )
 
                     Tab.CARDS.name -> com.finvault.app.ui.CardsScreen(
@@ -431,17 +440,7 @@ fun FinVaultApp(
                         },
                         onAddBank = { addingAccount = false },
                         refreshing = portfolioRefreshing,
-                        summaryContent = {
-                            com.finvault.app.ui.AssetsLiabilitiesCard(
-                                balances = balances.map { b ->
-                                    accountHealth[b.accountId]?.dueNowMinor
-                                        ?.takeIf { b.accountType == "LIABILITY" }
-                                        ?.let { b.copy(balanceMinor = it) } ?: b
-                                },
-                                holdingsValueMinor = holdings.sumOf { it.valueMinor },
-                                epfMinor = com.finvault.app.ui.epfCountedMinor(epfAccounts)
-                            )
-                        },
+                        epfMinor = com.finvault.app.ui.epfCountedMinor(epfAccounts),
                         epfContent = {
                             com.finvault.app.ui.EpfSection(
                                 accounts = epfAccounts,
@@ -682,6 +681,45 @@ fun FinVaultApp(
                     }
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun InsightsModeTabs(selected: InsightsView, onSelect: (InsightsView) -> Unit) {
+    val containerShape = RoundedCornerShape(FvRadius.Inner)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(containerShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), containerShape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        InsightsView.entries.forEach { view ->
+            val active = view == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primaryContainer
+                        else androidx.compose.ui.graphics.Color.Transparent
+                    )
+                    .clickable { onSelect(view) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    view.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
         }
     }
 }

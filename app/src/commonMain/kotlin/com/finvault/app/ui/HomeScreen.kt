@@ -2,13 +2,17 @@ package com.finvault.app.ui
 
 import com.finvault.app.data.repository.FinVaultRepository
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,11 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AccountBalance as BankIcon
 import androidx.compose.material.icons.rounded.Lock
@@ -33,19 +37,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import com.finvault.app.platform.toLocalDateTime
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.finvault.app.data.local.AccountBalance
 import com.finvault.app.data.local.MonthlySummary
 import com.finvault.app.data.local.TransactionListItem
+import com.finvault.app.platform.toLocalDateTime
 
 @Composable
 fun HomeScreen(
@@ -77,12 +83,12 @@ fun HomeScreen(
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
-            top = contentPadding.calculateTopPadding() + 4.dp,
+            start = 16.dp,
+            end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 2.dp,
             bottom = contentPadding.calculateBottomPadding() + 96.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { Greeting() }
         if (topCard != null) item { topCard() }
@@ -94,8 +100,14 @@ fun HomeScreen(
 
         item { ThisMonthCard(monthSummary, categories, onOpenInsights) }
 
-        item { SectionHeader("Accounts · tap to set balance") }
-        item { AccountsRow(balances, health, onAccountClick) }
+        item {
+            SectionHeader(
+                "Accounts",
+                trailing = "+ Add",
+                onTrailingClick = onAddAccount
+            )
+        }
+        item { AccountsRow(balances, health, onAccountClick, onAddAccount) }
 
         val possible = possibleAccounts(balances)
         if (possible.isNotEmpty()) {
@@ -141,8 +153,10 @@ fun HomeScreen(
             }
         } else {
             item {
-                FvCard(contentPadding = 8.dp) {
-                    recent.take(6).forEach { item ->
+                val items = recent.take(6)
+                FvCard(contentPadding = 6.dp) {
+                    items.forEachIndexed { index, item ->
+                        if (index > 0) FvInsetDivider(Modifier.padding(horizontal = 8.dp))
                         TransactionRow(item, onClick = { onTransactionClick(item) })
                     }
                 }
@@ -184,8 +198,9 @@ private fun Greeting() {
     }
     Text(
         greeting,
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 2.dp)
     )
 }
 
@@ -204,42 +219,66 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
     val needsBalances = balances.any {
         (it.accountType == "ASSET" && it.balanceMinor < 0) || (it.accountType == "LIABILITY" && it.balanceMinor < 0)
     }
+    val barParts = listOf(
+        bankAndCash.coerceAtLeast(0L) to FvColors.Blue,
+        investments.coerceAtLeast(0L) to FvColors.Purple,
+        epfMinor.coerceAtLeast(0L) to FvColors.Mint,
+        cardDues.coerceAtLeast(0L) to FvColors.Coral
+    ).filter { it.first > 0L }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        shape = RoundedCornerShape(FvRadius.Hero),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, FvColors.Mint.copy(alpha = 0.22f))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.linearGradient(
-                        listOf(
-                            FvColors.MintContainer,
-                            MaterialTheme.colorScheme.surfaceContainer,
-                            FvColors.BlueContainer.copy(alpha = 0.6f)
-                        )
+                    Brush.radialGradient(
+                        colors = listOf(FvColors.Mint.copy(alpha = 0.14f), Color.Transparent),
+                        center = Offset(80f, 60f),
+                        radius = 700f
                     )
                 )
-                .padding(22.dp)
+                .padding(20.dp)
         ) {
             Column {
-                Text("NET WORTH", style = EyebrowStyle, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("NET WORTH", style = EyebrowStyle, color = FvColors.Mint)
                 Spacer(Modifier.height(6.dp))
-                Text(
+                FitText(
                     money(netWorth),
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.displaySmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(Modifier.height(20.dp))
-                Spacer(Modifier.height(10.dp))
-                NetWorthLine("Bank & cash", money(bankAndCash), FvColors.Mint)
+                if (barParts.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    val barTotal = barParts.sumOf { it.first }.toFloat().coerceAtLeast(1f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        barParts.forEach { (amount, color) ->
+                            Box(
+                                Modifier
+                                    .weight((amount / barTotal).coerceAtLeast(0.03f))
+                                    .fillMaxHeight()
+                                    .background(color)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                NetWorthLine("Bank & cash", money(bankAndCash), FvColors.Blue)
                 NetWorthLine(if (holdingsValueMinor > 0) "Investments" else "Invested (cost)", money(investments), FvColors.Purple)
-                if (epfMinor > 0) NetWorthLine("EPF", money(epfMinor), FvColors.Blue)
+                if (epfMinor > 0) NetWorthLine("EPF", money(epfMinor), FvColors.Mint)
                 NetWorthLine("Card dues", money(cardDues), FvColors.Coral)
                 if (needsBalances) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
                     Text(
                         (if (com.finvault.app.Features.AUTO_IMPORT) "Balances start at ₹0, so SMS history alone can't know what's in your accounts. " else "Balances start at ₹0. ") +
                                 "Tap an account below to enter its current balance.",
@@ -253,15 +292,15 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
 }
 
 @Composable
-internal fun NetWorthLine(label: String, value: String, dot: androidx.compose.ui.graphics.Color) {
+internal fun NetWorthLine(label: String, value: String, dot: Color) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(dot))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
         Spacer(Modifier.width(10.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(value, style = MaterialTheme.typography.titleSmall.tabular(), fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
     }
 }
 
@@ -394,58 +433,87 @@ private fun PossibleAccountsCard(accounts: List<AccountBalance>, onAnswer: (Stri
 private fun AccountsRow(
     balances: List<AccountBalance>,
     health: Map<String, com.finvault.app.data.local.AccountHealth>,
-    onAccountClick: (AccountBalance) -> Unit
+    onAccountClick: (AccountBalance) -> Unit,
+    onAddAccount: () -> Unit
 ) {
     val visible = visibleMoneyAccounts(balances)
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(end = 4.dp)
-    ) {
-        items(visible, key = { it.accountId }) { account ->
+    if (visible.isEmpty()) {
+        FvCard(onClick = onAddAccount, contentPadding = 16.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(Visual(Icons.Rounded.BankIcon, FvColors.Blue))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Add a bank account", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Tap to add your bank or cash balance.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        return
+    }
+
+    FvCard(contentPadding = 6.dp) {
+        visible.forEachIndexed { index, account ->
+            if (index > 0) FvInsetDivider(Modifier.padding(horizontal = 8.dp))
             val visual = accountVisual(account.accountId)
-            Card(
-                onClick = { onAccountClick(account) },
-                modifier = Modifier.width(184.dp),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+            val card = health[account.accountId]?.takeIf { account.accountType == "LIABILITY" }
+            // Cards: exactly the Cards tab's figures, bill due first and new spends below it.
+            val shown = card?.billDueMinor ?: account.balanceMinor
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(FvRadius.Inner))
+                    .clickable { onAccountClick(account) }
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.padding(16.dp)) {
-                    IconBadge(visual, size = 38.dp, iconSize = 20.dp)
-                    Spacer(Modifier.height(14.dp))
+                IconBadge(visual)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
                         account.name,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val card = health[account.accountId]?.takeIf { account.accountType == "LIABILITY" }
-                    // Cards: exactly the Cards tab's figures, bill due first and new spends below it.
-                    val shown = card?.billDueMinor ?: account.balanceMinor
-                    Text(
-                        money(shown),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false,
-                        color = when {
-                            account.accountType == "LIABILITY" && shown > 0 -> FvColors.Coral
-                            shown < 0 -> FvColors.Amber
-                            else -> MaterialTheme.colorScheme.onSurface
-                        }
-                    )
+                    Spacer(Modifier.height(1.dp))
                     Text(
                         when {
                             card != null -> "Bill due · ${money(card.unbilledMinor)} after bill"
-                            account.accountType == "LIABILITY" -> "Amount due"
-                            else -> "Balance"
+                            account.accountType == "LIABILITY" -> "Amount due · tap to update"
+                            else -> "Tap to set balance"
                         },
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    money(shown),
+                    style = MaterialTheme.typography.titleSmall.tabular(),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    color = when {
+                        account.accountType == "LIABILITY" && shown > 0 -> FvColors.Coral
+                        shown < 0 -> FvColors.Amber
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
