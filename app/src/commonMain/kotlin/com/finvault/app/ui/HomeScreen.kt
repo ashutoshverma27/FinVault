@@ -4,7 +4,6 @@ import com.finvault.app.data.repository.FinVaultRepository
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,12 +23,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AccountBalance as BankIcon
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.MarkEmailUnread
-import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.outlined.AccountBalance as BankIcon
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MarkEmailUnread
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -42,8 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -126,23 +122,23 @@ fun HomeScreen(
             item {
                 FvCard {
                     EmptyState(
-                        visual = Visual(Icons.Rounded.Lock, FvColors.Mint),
+                        visual = Visual(Icons.Outlined.Lock, FvColors.Slate),
                         title = "Your ledger starts here",
                         body = if (com.finvault.app.Features.AUTO_IMPORT) "Add an expense, income or transfer — or let FinVault find transactions in your bank SMS. Everything stays on this device."
                         else "Add your bank accounts and cards, then record expenses, income and transfers. Everything stays on this device.",
                         action = {
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 FilledTonalButton(onClick = onAddTransaction) {
-                                    Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("Add")
                                 }
                                 if (com.finvault.app.Features.AUTO_IMPORT) FilledTonalButton(onClick = onOpenSms) {
-                                    Icon(Icons.Rounded.Sms, null, Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.Sms, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("Import SMS")
                                 } else FilledTonalButton(onClick = onAddAccount) {
-                                    Icon(Icons.Rounded.BankIcon, null, Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.BankIcon, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("Add account")
                                 }
@@ -164,26 +160,15 @@ fun HomeScreen(
         }
 
         item {
-            Row(
+            Text(
+                "Stored only on this device · No cloud account",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.Rounded.Lock,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "Stored only on this device · No cloud account",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
     }
 }
@@ -226,67 +211,51 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
         cardDues.coerceAtLeast(0L) to FvColors.Coral
     ).filter { it.first > 0L }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(FvRadius.Hero),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        border = BorderStroke(1.dp, FvColors.Mint.copy(alpha = 0.22f))
+    FvCard(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        contentPadding = 20.dp
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(FvColors.Mint.copy(alpha = 0.14f), Color.Transparent),
-                        center = Offset(80f, 60f),
-                        radius = 700f
-                    )
-                )
-                .padding(20.dp)
-        ) {
-            Column {
-                Text("NET WORTH", style = EyebrowStyle, color = FvColors.Mint)
-                Spacer(Modifier.height(6.dp))
-                FitText(
-                    money(netWorth),
-                    style = MaterialTheme.typography.displaySmall.tabular(),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (barParts.isNotEmpty()) {
-                    Spacer(Modifier.height(14.dp))
-                    val barTotal = barParts.sumOf { it.first }.toFloat().coerceAtLeast(1f)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(CircleShape),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        barParts.forEach { (amount, color) ->
-                            Box(
-                                Modifier
-                                    .weight((amount / barTotal).coerceAtLeast(0.03f))
-                                    .fillMaxHeight()
-                                    .background(color)
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                NetWorthLine("Bank & cash", money(bankAndCash), FvColors.Blue)
-                NetWorthLine(if (holdingsValueMinor > 0) "Investments" else "Invested (cost)", money(investments), FvColors.Purple)
-                if (epfMinor > 0) NetWorthLine("EPF", money(epfMinor), FvColors.Mint)
-                NetWorthLine("Card dues", money(cardDues), FvColors.Coral)
-                if (needsBalances) {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        (if (com.finvault.app.Features.AUTO_IMPORT) "Balances start at ₹0, so SMS history alone can't know what's in your accounts. " else "Balances start at ₹0. ") +
-                                "Tap an account below to enter its current balance.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = FvColors.Amber
+        Text("NET WORTH", style = EyebrowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(6.dp))
+        FitText(
+            money(netWorth),
+            style = MaterialTheme.typography.displaySmall.tabular(),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (barParts.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            val barTotal = barParts.sumOf { it.first }.toFloat().coerceAtLeast(1f)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                barParts.forEach { (amount, color) ->
+                    Box(
+                        Modifier
+                            .weight((amount / barTotal).coerceAtLeast(0.03f))
+                            .fillMaxHeight()
+                            .background(color)
                     )
                 }
             }
+        }
+        Spacer(Modifier.height(16.dp))
+        NetWorthLine("Bank & cash", money(bankAndCash), FvColors.Blue)
+        NetWorthLine(if (holdingsValueMinor > 0) "Investments" else "Invested (cost)", money(investments), FvColors.Purple)
+        if (epfMinor > 0) NetWorthLine("EPF", money(epfMinor), FvColors.Mint)
+        NetWorthLine("Card dues", money(cardDues), FvColors.Coral)
+        if (needsBalances) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                (if (com.finvault.app.Features.AUTO_IMPORT) "Balances start at ₹0, so SMS history alone can't know what's in your accounts. " else "Balances start at ₹0. ") +
+                        "Tap an account below to enter its current balance.",
+                style = MaterialTheme.typography.bodySmall,
+                color = FvColors.Amber
+            )
         }
     }
 }
@@ -331,7 +300,7 @@ private fun MiniStat(modifier: Modifier, label: String, value: String, dot: andr
 private fun SmsReviewBanner(count: Int, onClick: () -> Unit) {
     FvCard(onClick = onClick, containerColor = FvColors.AmberContainer, contentPadding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(Visual(Icons.Rounded.MarkEmailUnread, FvColors.Amber))
+            IconBadge(Visual(Icons.Outlined.MarkEmailUnread, FvColors.Amber))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -440,7 +409,7 @@ private fun AccountsRow(
     if (visible.isEmpty()) {
         FvCard(onClick = onAddAccount, contentPadding = 16.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(Visual(Icons.Rounded.BankIcon, FvColors.Blue))
+                IconBadge(Visual(Icons.Outlined.BankIcon, FvColors.Blue))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Add a bank account", style = MaterialTheme.typography.titleSmall)
@@ -450,7 +419,6 @@ private fun AccountsRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         return
@@ -506,13 +474,6 @@ private fun AccountsRow(
                         shown < 0 -> FvColors.Amber
                         else -> MaterialTheme.colorScheme.onSurface
                     }
-                )
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.size(18.dp)
                 )
             }
         }

@@ -15,13 +15,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.DirectionsCar
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.RequestQuote
-import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.RequestQuote
+import androidx.compose.material.icons.outlined.School
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -308,7 +306,7 @@ fun LoansSection(
             val visual = loanVisual(loan.kind)
             FvCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(visual.icon, contentDescription = null, tint = visual.color, modifier = Modifier.size(22.dp))
+                    Icon(visual.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(
                         "${LoanEpfRepository.kindLabel(loan.kind)} · ${loan.lender}",
@@ -469,11 +467,11 @@ private fun LoanDialog(
 }
 
 private fun loanVisual(kind: String): Visual = when (kind) {
-    "HOME" -> Visual(Icons.Rounded.Home, FvColors.Purple)
-    "CAR" -> Visual(Icons.Rounded.DirectionsCar, FvColors.Blue)
-    "EDUCATION" -> Visual(Icons.Rounded.School, FvColors.Mint)
-    "PERSONAL" -> Visual(Icons.Rounded.Person, FvColors.Amber)
-    else -> Visual(Icons.Rounded.RequestQuote, FvColors.Coral)
+    "HOME" -> Visual(Icons.Outlined.Home, FvColors.Purple)
+    "CAR" -> Visual(Icons.Outlined.DirectionsCar, FvColors.Blue)
+    "EDUCATION" -> Visual(Icons.Outlined.School, FvColors.Mint)
+    "PERSONAL" -> Visual(Icons.Outlined.Person, FvColors.Amber)
+    else -> Visual(Icons.Outlined.RequestQuote, FvColors.Coral)
 }
 
 private fun ordinal(day: Int): String = day.toString() + when {
@@ -570,20 +568,11 @@ private fun EpfProjectionCard(account: EpfAccountEntity, now: LocalDate) {
         modifier = Modifier.padding(top = 8.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.AutoMirrored.Rounded.TrendingUp,
-                contentDescription = null,
-                tint = FvColors.Mint,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "ESTIMATED EPF VALUE AT YEAR END",
-                style = EyebrowStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            "ESTIMATED EPF VALUE AT YEAR END",
+            style = EyebrowStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -594,7 +583,7 @@ private fun EpfProjectionCard(account: EpfAccountEntity, now: LocalDate) {
                     modifier = Modifier
                         .weight(1f)
                         .background(
-                            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
+                            MaterialTheme.colorScheme.surfaceContainerHigh,
                             RoundedCornerShape(12.dp)
                         )
                         .padding(vertical = 8.dp, horizontal = 10.dp),
@@ -608,7 +597,7 @@ private fun EpfProjectionCard(account: EpfAccountEntity, now: LocalDate) {
                     Spacer(Modifier.height(2.dp))
                     FitText(
                         text = money(((amount + 50) / 100) * 100),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
                         fontWeight = FontWeight.SemiBold,
                         color = FvColors.Mint,
                         minSize = 10.sp
@@ -635,26 +624,17 @@ private fun LoanEarlyPayoffCard(loan: LoanEntity, left: Long, months: Int) {
 
     FvCard(
         modifier = Modifier.padding(top = 8.dp),
-        containerColor = FvColors.Purple.copy(alpha = 0.12f)
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = FvColors.Purple,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "CLOSE THIS LOAN EARLY",
-                style = EyebrowStyle,
-                color = FvColors.Purple
-            )
-        }
+        Text(
+            "CLOSE THIS LOAN EARLY",
+            style = EyebrowStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(8.dp))
         Text(
             "Pay + ${money(extraMinor)}/mo (10% extra EMI) to finish by $endText",
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.tabular(),
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface
         )

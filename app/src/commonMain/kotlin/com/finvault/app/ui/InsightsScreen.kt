@@ -664,7 +664,7 @@ private fun TrendCard(
                     label = "bar"
                 )
                 val barColor by androidx.compose.animation.animateColorAsState(
-                    if (isSelected) FvColors.Mint else MaterialTheme.colorScheme.surfaceVariant,
+                    if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant,
                     animationSpec = androidx.compose.animation.core.tween(250),
                     label = "barColor"
                 )
@@ -696,7 +696,7 @@ private fun TrendCard(
                     Text(
                         monthShort(month.month.ordinal + 1),
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                     )
                 }

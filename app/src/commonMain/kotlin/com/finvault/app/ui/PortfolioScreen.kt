@@ -32,11 +32,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.ShowChart
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.CurrencyBitcoin
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.CurrencyBitcoin
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -165,7 +164,7 @@ fun PortfolioScreen(
                             .weight(1f)
                             .clip(RoundedCornerShape(10.dp))
                             .background(
-                                if (active) MaterialTheme.colorScheme.primaryContainer
+                                if (active) MaterialTheme.colorScheme.primary
                                 else androidx.compose.ui.graphics.Color.Transparent
                             )
                             .clickable { topSection = i }
@@ -176,7 +175,7 @@ fun PortfolioScreen(
                             label,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -257,13 +256,6 @@ fun PortfolioScreen(
                                     TextButton(onClick = { onMatchReported(account) }) { Text("Match") }
                                 }
                             }
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                modifier = Modifier.size(18.dp)
-                            )
                         }
                     }
                 }
@@ -585,12 +577,12 @@ fun PortfolioScreen(
 }
 
 private fun holdingVisual(assetType: String): Visual = when (assetType) {
-    "MF" -> Visual(Icons.AutoMirrored.Rounded.TrendingUp, FvColors.Purple)
-    "GOLD" -> Visual(Icons.AutoMirrored.Rounded.ShowChart, FvColors.Amber)
-    "SILVER" -> Visual(Icons.AutoMirrored.Rounded.ShowChart, FvColors.Slate)
-    "CRYPTO" -> Visual(Icons.Rounded.CurrencyBitcoin, FvColors.Orange)
-    "US_STOCK" -> Visual(Icons.AutoMirrored.Rounded.ShowChart, FvColors.Blue)
-    else -> Visual(Icons.AutoMirrored.Rounded.ShowChart, FvColors.Sky)
+    "MF" -> Visual(Icons.AutoMirrored.Outlined.TrendingUp, FvColors.Purple)
+    "GOLD" -> Visual(Icons.AutoMirrored.Outlined.ShowChart, FvColors.Amber)
+    "SILVER" -> Visual(Icons.AutoMirrored.Outlined.ShowChart, FvColors.Slate)
+    "CRYPTO" -> Visual(Icons.Outlined.CurrencyBitcoin, FvColors.Orange)
+    "US_STOCK" -> Visual(Icons.AutoMirrored.Outlined.ShowChart, FvColors.Blue)
+    else -> Visual(Icons.AutoMirrored.Outlined.ShowChart, FvColors.Sky)
 }
 
 @Composable
@@ -680,7 +672,7 @@ private fun HoldingDetailSheet(
                     shape = RoundedCornerShape(FvRadius.Inner),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Remove holding")
                 }

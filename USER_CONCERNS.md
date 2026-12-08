@@ -86,11 +86,14 @@ under the right section, with the enforcing code location. Update existing lines
 - Cards tab card row: name (up to 2 lines, "Card" dropped from "Bank Card ••1234") and bill line on the left,
   Bill due amount on the right; "spent after bill · next bill" on its own full-width line below — the name
   never wraps word by word or loses its last digits. — `CardsScreen`
-- Visual craft & consistency: cards use subtle `outlineVariant` hairline borders (`FvCard`), grouped rows use
-  `FvInsetDivider`, and currency/percentage figures use tabular lining numerals (`TextStyle.tabular()`).
-  Semantic colors stay consistent across Home and Wealth (Bank & cash = Blue, Investments = Purple,
-  EPF = Mint, Card dues = Coral, Spent after bill / Loans = Amber). — `ui/Theme.kt`, `ui/Components.kt`,
-  `ui/HomeScreen.kt`, `ui/PortfolioScreen.kt`
+- Visual craft & consistency: True Black & Ivory OLED palette (`#000000` canvas, `#111113` cards with subtle
+  `outlineVariant` hairline borders, `#FAFAFA` monochrome primary UI controls), `FvInsetDivider` between
+  grouped rows, and tabular lining numerals (`TextStyle.tabular()`) on amounts/percentages. No decorative
+  gradients (`NetWorthCard` is flat), no AI-slop sparkle glyphs (`AutoAwesome` removed), and quiet
+  monochrome `IconBadge` containers with outlined icons so color stays reserved for charts, deltas, and
+  dues (Bank & cash = Blue, Investments = Purple, EPF = Mint, Card dues = Coral, Spent after bill /
+  Loans = Amber). — `ui/Theme.kt`, `ui/Components.kt`, `ui/HomeScreen.kt`, `ui/PortfolioScreen.kt`,
+  `ui/EpfLoans.kt`
 - Clean navigation & safe actions: `TopAppBar` titles match tab names (`Wealth`), `InsightsModeTabs` sits
   inside Insights/Activity instead of crowding the app bar, Home `AccountsRow` uses full-width rows with
   `+ Add` in the header so card dues never truncate, `CardsScreen` tucks `"Delete card"` at the bottom of

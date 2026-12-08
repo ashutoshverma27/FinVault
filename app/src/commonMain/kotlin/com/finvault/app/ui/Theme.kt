@@ -19,30 +19,31 @@ object FvRadius {
 }
 
 object FvColors {
-    val Background = Color(0xFF080C10)
-    val Surface = Color(0xFF0E141B)
-    val SurfaceContainer = Color(0xFF131B24)
-    val SurfaceContainerHigh = Color(0xFF1A2430)
-    val SurfaceVariant = Color(0xFF222E3D)
-    val Outline = Color(0xFF364556)
-    val OutlineVariant = Color(0xFF222D39)
-    val OnSurface = Color(0xFFEDF2F7)
-    val OnSurfaceVariant = Color(0xFF8C9EAE)
+    val Background = Color(0xFF000000)
+    val Surface = Color(0xFF0A0A0C)
+    val SurfaceContainer = Color(0xFF111113)
+    val SurfaceContainerHigh = Color(0xFF1A1A1E)
+    val SurfaceVariant = Color(0xFF242429)
+    val Outline = Color(0xFF34343B)
+    val OutlineVariant = Color(0xFF232328)
+    val OnSurface = Color(0xFFFAFAFA)
+    val OnSurfaceVariant = Color(0xFF8E8E93)
 
-    val Mint = Color(0xFF5FE0B0)
-    val MintContainer = Color(0xFF0E3A2E)
-    val Coral = Color(0xFFFF8A80)
-    val CoralContainer = Color(0xFF45201E)
-    val Blue = Color(0xFF8FB4FF)
-    val BlueContainer = Color(0xFF1B2C4B)
-    val Purple = Color(0xFFC7A6FF)
-    val PurpleContainer = Color(0xFF30244B)
-    val Amber = Color(0xFFFFC870)
-    val AmberContainer = Color(0xFF3F3018)
-    val Orange = Color(0xFFFFB36B)
-    val Pink = Color(0xFFFF8FC8)
-    val Sky = Color(0xFF7FD0FF)
-    val Slate = Color(0xFFB0BEC5)
+    // Desaturated, functional data accents (reserved for charts, deltas & dues)
+    val Mint = Color(0xFF30A46C)
+    val MintContainer = Color(0xFF11291D)
+    val Coral = Color(0xFFE5484D)
+    val CoralContainer = Color(0xFF2F1517)
+    val Blue = Color(0xFF5B8DEF)
+    val BlueContainer = Color(0xFF15223B)
+    val Purple = Color(0xFF8E75DB)
+    val PurpleContainer = Color(0xFF231C36)
+    val Amber = Color(0xFFE59838)
+    val AmberContainer = Color(0xFF2B2010)
+    val Orange = Color(0xFFD97736)
+    val Pink = Color(0xFFD1669E)
+    val Sky = Color(0xFF56A3D9)
+    val Slate = Color(0xFF8E8E93)
 
     val Income = Mint
     val Expense = Coral
@@ -51,25 +52,25 @@ object FvColors {
 }
 
 private val colorScheme = darkColorScheme(
-    primary = FvColors.Mint,
-    onPrimary = Color(0xFF003828),
-    primaryContainer = FvColors.MintContainer,
-    onPrimaryContainer = Color(0xFFA8F7D8),
-    secondary = FvColors.Blue,
-    onSecondary = Color(0xFF0B2350),
-    secondaryContainer = FvColors.BlueContainer,
-    onSecondaryContainer = Color(0xFFD8E3FF),
+    primary = Color(0xFFFAFAFA),
+    onPrimary = Color(0xFF09090B),
+    primaryContainer = Color(0xFF26262B),
+    onPrimaryContainer = Color(0xFFFAFAFA),
+    secondary = Color(0xFFA1A1AA),
+    onSecondary = Color(0xFF09090B),
+    secondaryContainer = Color(0xFF1E1E22),
+    onSecondaryContainer = Color(0xFFE4E4E7),
     tertiary = FvColors.Purple,
-    onTertiary = Color(0xFF2A1458),
+    onTertiary = Color(0xFF161028),
     tertiaryContainer = FvColors.PurpleContainer,
-    onTertiaryContainer = Color(0xFFEBDDFF),
+    onTertiaryContainer = Color(0xFFE2D9FB),
     error = FvColors.Coral,
-    onError = Color(0xFF4A0E0A),
+    onError = Color(0xFF2A090A),
     errorContainer = FvColors.CoralContainer,
-    onErrorContainer = Color(0xFFFFDAD5),
+    onErrorContainer = Color(0xFFFFD5D6),
     background = FvColors.Background,
     onBackground = FvColors.OnSurface,
-    surface = FvColors.Background,
+    surface = FvColors.Surface,
     onSurface = FvColors.OnSurface,
     surfaceVariant = FvColors.SurfaceVariant,
     onSurfaceVariant = FvColors.OnSurfaceVariant,
