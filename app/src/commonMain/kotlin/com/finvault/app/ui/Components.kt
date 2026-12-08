@@ -31,25 +31,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LocalHospital
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Receipt
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.CreditCard
-import androidx.compose.material.icons.rounded.DirectionsCar
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.LocalHospital
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Payments
-import androidx.compose.material.icons.rounded.Receipt
-import androidx.compose.material.icons.rounded.Restaurant
-import androidx.compose.material.icons.rounded.Savings
-import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
@@ -78,16 +78,16 @@ import kotlinx.datetime.YearMonth
 data class Visual(val icon: ImageVector, val color: Color)
 
 fun categoryVisual(categoryId: String?): Visual = when (categoryId) {
-    FinVaultRepository.FOOD_EXPENSE -> Visual(Icons.Rounded.Restaurant, FvColors.Orange)
-    FinVaultRepository.TRANSPORT_EXPENSE -> Visual(Icons.Rounded.DirectionsCar, FvColors.Sky)
-    FinVaultRepository.SHOPPING_EXPENSE -> Visual(Icons.Rounded.ShoppingBag, FvColors.Pink)
-    FinVaultRepository.HOUSING_EXPENSE -> Visual(Icons.Rounded.Home, FvColors.Purple)
-    FinVaultRepository.BILLS_EXPENSE -> Visual(Icons.Rounded.Bolt, FvColors.Amber)
-    FinVaultRepository.HEALTH_EXPENSE -> Visual(Icons.Rounded.LocalHospital, FvColors.Coral)
-    FinVaultRepository.ENTERTAINMENT_EXPENSE -> Visual(Icons.Rounded.Movie, FvColors.Blue)
-    FinVaultRepository.SALARY_INCOME -> Visual(Icons.Rounded.Work, FvColors.Mint)
-    FinVaultRepository.OTHER_INCOME -> Visual(Icons.Rounded.Savings, FvColors.Mint)
-    else -> Visual(Icons.Rounded.Receipt, FvColors.Slate)
+    FinVaultRepository.FOOD_EXPENSE -> Visual(Icons.Outlined.Restaurant, FvColors.Orange)
+    FinVaultRepository.TRANSPORT_EXPENSE -> Visual(Icons.Outlined.DirectionsCar, FvColors.Sky)
+    FinVaultRepository.SHOPPING_EXPENSE -> Visual(Icons.Outlined.ShoppingBag, FvColors.Pink)
+    FinVaultRepository.HOUSING_EXPENSE -> Visual(Icons.Outlined.Home, FvColors.Purple)
+    FinVaultRepository.BILLS_EXPENSE -> Visual(Icons.Outlined.Bolt, FvColors.Amber)
+    FinVaultRepository.HEALTH_EXPENSE -> Visual(Icons.Outlined.LocalHospital, FvColors.Coral)
+    FinVaultRepository.ENTERTAINMENT_EXPENSE -> Visual(Icons.Outlined.Movie, FvColors.Blue)
+    FinVaultRepository.SALARY_INCOME -> Visual(Icons.Outlined.Work, FvColors.Mint)
+    FinVaultRepository.OTHER_INCOME -> Visual(Icons.Outlined.Savings, FvColors.Mint)
+    else -> Visual(Icons.Outlined.Receipt, FvColors.Slate)
 }
 
 /**
@@ -113,25 +113,25 @@ fun possibleAccounts(balances: List<com.finvault.app.data.local.AccountBalance>)
     .sortedWith(compareBy({ it.accountType != "ASSET" }, { it.name }))
 
 fun accountVisual(accountId: String?): Visual = when {
-    accountId?.startsWith("bank_") == true -> Visual(Icons.Rounded.AccountBalance, FvColors.Blue)
-    accountId?.startsWith("card_") == true -> Visual(Icons.Rounded.CreditCard, FvColors.Coral)
+    accountId?.startsWith("bank_") == true -> Visual(Icons.Outlined.AccountBalance, FvColors.Blue)
+    accountId?.startsWith("card_") == true -> Visual(Icons.Outlined.CreditCard, FvColors.Coral)
     else -> genericAccountVisual(accountId)
 }
 
 private fun genericAccountVisual(accountId: String?): Visual = when (accountId) {
-    FinVaultRepository.CASH -> Visual(Icons.Rounded.Payments, FvColors.Amber)
-    FinVaultRepository.BANK -> Visual(Icons.Rounded.AccountBalance, FvColors.Blue)
-    FinVaultRepository.CREDIT_CARD -> Visual(Icons.Rounded.CreditCard, FvColors.Coral)
-    FinVaultRepository.INVESTMENTS -> Visual(Icons.AutoMirrored.Rounded.TrendingUp, FvColors.Purple)
-    else -> Visual(Icons.Rounded.AccountBalanceWallet, FvColors.Slate)
+    FinVaultRepository.CASH -> Visual(Icons.Outlined.Payments, FvColors.Amber)
+    FinVaultRepository.BANK -> Visual(Icons.Outlined.AccountBalance, FvColors.Blue)
+    FinVaultRepository.CREDIT_CARD -> Visual(Icons.Outlined.CreditCard, FvColors.Coral)
+    FinVaultRepository.INVESTMENTS -> Visual(Icons.AutoMirrored.Outlined.TrendingUp, FvColors.Purple)
+    else -> Visual(Icons.Outlined.AccountBalanceWallet, FvColors.Slate)
 }
 
 fun transactionVisual(item: TransactionListItem): Visual = when (item.type) {
     "TRANSFER" ->
         if (item.toAccountId == FinVaultRepository.INVESTMENTS) {
-            Visual(Icons.AutoMirrored.Rounded.TrendingUp, FvColors.Invest)
+            Visual(Icons.AutoMirrored.Outlined.TrendingUp, FvColors.Invest)
         } else {
-            Visual(Icons.Rounded.SwapHoriz, FvColors.Transfer)
+            Visual(Icons.Outlined.SwapHoriz, FvColors.Transfer)
         }
     else -> categoryVisual(item.categoryId)
 }
@@ -198,7 +198,8 @@ fun SectionHeader(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                         .clickable(onClick = onTrailingClick)
                         .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
@@ -206,7 +207,7 @@ fun SectionHeader(
                         trailing,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         softWrap = false
                     )
@@ -215,7 +216,7 @@ fun SectionHeader(
                 Text(
                     trailing,
                     style = MaterialTheme.typography.labelLarge.tabular(),
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -228,19 +229,19 @@ fun IconBadge(
     size: Dp = 40.dp,
     iconSize: Dp = 20.dp
 ) {
-    val shape = RoundedCornerShape(size * 0.32f)
+    val shape = RoundedCornerShape(size * 0.3f)
     Box(
         modifier = Modifier
             .size(size)
             .clip(shape)
-            .background(visual.color.copy(alpha = 0.14f))
-            .border(1.dp, visual.color.copy(alpha = 0.22f), shape),
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             visual.icon,
             contentDescription = null,
-            tint = visual.color,
+            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
             modifier = Modifier.size(iconSize)
         )
     }
@@ -410,7 +411,8 @@ fun Pill(
     Row(
         modifier = modifier
             .clip(CircleShape)
-            .background(color.copy(alpha = 0.15f))
+            .background(color.copy(alpha = 0.11f))
+            .border(1.dp, color.copy(alpha = 0.24f), CircleShape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

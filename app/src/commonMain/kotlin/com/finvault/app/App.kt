@@ -291,7 +291,9 @@ fun FinVaultApp(
                                 colors = NavigationBarItemDefaults.colors(
                                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             )
                         }
@@ -704,7 +706,7 @@ private fun InsightsModeTabs(selected: InsightsView, onSelect: (InsightsView) ->
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(
-                        if (active) MaterialTheme.colorScheme.primaryContainer
+                        if (active) MaterialTheme.colorScheme.primary
                         else androidx.compose.ui.graphics.Color.Transparent
                     )
                     .clickable { onSelect(view) }
@@ -715,7 +717,7 @@ private fun InsightsModeTabs(selected: InsightsView, onSelect: (InsightsView) ->
                     view.label,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false
                 )

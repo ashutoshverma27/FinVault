@@ -2,7 +2,7 @@ package com.finvault.app.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -19,30 +19,31 @@ object FvRadius {
 }
 
 object FvColors {
-    val Background = Color(0xFF080C10)
-    val Surface = Color(0xFF0E141B)
-    val SurfaceContainer = Color(0xFF131B24)
-    val SurfaceContainerHigh = Color(0xFF1A2430)
-    val SurfaceVariant = Color(0xFF222E3D)
-    val Outline = Color(0xFF364556)
-    val OutlineVariant = Color(0xFF222D39)
-    val OnSurface = Color(0xFFEDF2F7)
-    val OnSurfaceVariant = Color(0xFF8C9EAE)
+    val Background = Color(0xFFF6F5F1)
+    val Surface = Color(0xFFFDFCF9)
+    val SurfaceContainer = Color(0xFFFFFFFF)
+    val SurfaceContainerHigh = Color(0xFFEFECE4)
+    val SurfaceVariant = Color(0xFFE4E0D5)
+    val Outline = Color(0xFFC9C4B8)
+    val OutlineVariant = Color(0xFFE5E2DA)
+    val OnSurface = Color(0xFF141619)
+    val OnSurfaceVariant = Color(0xFF5F656D)
 
-    val Mint = Color(0xFF5FE0B0)
-    val MintContainer = Color(0xFF0E3A2E)
-    val Coral = Color(0xFFFF8A80)
-    val CoralContainer = Color(0xFF45201E)
-    val Blue = Color(0xFF8FB4FF)
-    val BlueContainer = Color(0xFF1B2C4B)
-    val Purple = Color(0xFFC7A6FF)
-    val PurpleContainer = Color(0xFF30244B)
-    val Amber = Color(0xFFFFC870)
-    val AmberContainer = Color(0xFF3F3018)
-    val Orange = Color(0xFFFFB36B)
-    val Pink = Color(0xFFFF8FC8)
-    val Sky = Color(0xFF7FD0FF)
-    val Slate = Color(0xFFB0BEC5)
+    // Rich, high-contrast functional accents for warm paper
+    val Mint = Color(0xFF15803D)
+    val MintContainer = Color(0xFFE6F4EB)
+    val Coral = Color(0xFFC2413B)
+    val CoralContainer = Color(0xFFFCEBE9)
+    val Blue = Color(0xFF2563EB)
+    val BlueContainer = Color(0xFFEAF0FD)
+    val Purple = Color(0xFF5B4B9E)
+    val PurpleContainer = Color(0xFFEFECF9)
+    val Amber = Color(0xFFB45309)
+    val AmberContainer = Color(0xFFFEF3E2)
+    val Orange = Color(0xFFC2591B)
+    val Pink = Color(0xFFAE3E76)
+    val Sky = Color(0xFF0E7490)
+    val Slate = Color(0xFF64686E)
 
     val Income = Mint
     val Expense = Coral
@@ -50,30 +51,30 @@ object FvColors {
     val Invest = Purple
 }
 
-private val colorScheme = darkColorScheme(
-    primary = FvColors.Mint,
-    onPrimary = Color(0xFF003828),
-    primaryContainer = FvColors.MintContainer,
-    onPrimaryContainer = Color(0xFFA8F7D8),
-    secondary = FvColors.Blue,
-    onSecondary = Color(0xFF0B2350),
-    secondaryContainer = FvColors.BlueContainer,
-    onSecondaryContainer = Color(0xFFD8E3FF),
+private val colorScheme = lightColorScheme(
+    primary = Color(0xFF141619),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFEAE7DF),
+    onPrimaryContainer = Color(0xFF141619),
+    secondary = Color(0xFF474D56),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFEFECE4),
+    onSecondaryContainer = Color(0xFF141619),
     tertiary = FvColors.Purple,
-    onTertiary = Color(0xFF2A1458),
+    onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = FvColors.PurpleContainer,
-    onTertiaryContainer = Color(0xFFEBDDFF),
+    onTertiaryContainer = Color(0xFF2E235C),
     error = FvColors.Coral,
-    onError = Color(0xFF4A0E0A),
+    onError = Color(0xFFFFFFFF),
     errorContainer = FvColors.CoralContainer,
-    onErrorContainer = Color(0xFFFFDAD5),
+    onErrorContainer = Color(0xFF6B1D19),
     background = FvColors.Background,
     onBackground = FvColors.OnSurface,
-    surface = FvColors.Background,
+    surface = FvColors.Surface,
     onSurface = FvColors.OnSurface,
     surfaceVariant = FvColors.SurfaceVariant,
     onSurfaceVariant = FvColors.OnSurfaceVariant,
-    surfaceContainerLowest = FvColors.Background,
+    surfaceContainerLowest = FvColors.SurfaceContainer,
     surfaceContainerLow = FvColors.Surface,
     surfaceContainer = FvColors.SurfaceContainer,
     surfaceContainerHigh = FvColors.SurfaceContainerHigh,
@@ -81,8 +82,8 @@ private val colorScheme = darkColorScheme(
     outline = FvColors.Outline,
     outlineVariant = FvColors.OutlineVariant,
     inverseSurface = FvColors.OnSurface,
-    inverseOnSurface = FvColors.Background,
-    scrim = Color(0xCC000000)
+    inverseOnSurface = FvColors.SurfaceContainer,
+    scrim = Color(0x52000000)
 )
 
 private val base = Typography()
