@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -88,6 +89,7 @@ fun App(inbox: (@Composable (InboxArgs) -> Unit)? = null) {
             viewModel { FinanceViewModel() },
             viewModel { MonthlyFinanceViewModel() },
             viewModel { PortfolioViewModel() },
+            viewModel { com.finvault.app.intelligence.IntelligenceViewModel() },
             inbox
         )
     }
@@ -102,6 +104,7 @@ private enum class Tab(val label: String, val title: String, val icon: ImageVect
     INSIGHTS("Insights", "Insights", Icons.Rounded.Insights),
     INBOX("Inbox", "Inbox", Icons.Rounded.Inbox),
     CARDS("Cards", "Credit cards", Icons.Rounded.CreditCard),
+    MENTOR("Mentor", "Mentor", Icons.Rounded.AutoAwesome),
     PORTFOLIO("Wealth", "Investments", Icons.Rounded.AccountBalance)
 }
 
@@ -113,6 +116,7 @@ fun FinVaultApp(
     viewModel: FinanceViewModel,
     monthlyViewModel: MonthlyFinanceViewModel,
     portfolioViewModel: PortfolioViewModel,
+    intelligenceViewModel: com.finvault.app.intelligence.IntelligenceViewModel,
     inbox: (@Composable (InboxArgs) -> Unit)? = null
 ) {
     val accountHealth by viewModel.accountHealth.collectAsStateWithLifecycle()
@@ -323,6 +327,22 @@ fun FinVaultApp(
                         health = accountHealth,
                         categories = currentMonthCategories
                     )
+
+                    Tab.MENTOR.name -> {
+                        val mentorReport by intelligenceViewModel.report.collectAsStateWithLifecycle()
+                        val mentorSettings by intelligenceViewModel.settings.collectAsStateWithLifecycle()
+                        com.finvault.app.ui.MentorScreen(
+                            report = mentorReport,
+                            settings = mentorSettings,
+                            contentPadding = padding,
+                            onConfirm = { key, label -> intelligenceViewModel.confirmInsight(key, label) },
+                            onDismiss = { intelligenceViewModel.dismissInsight(it) },
+                            onSaveGoal = { intelligenceViewModel.saveGoal(it) },
+                            onDeleteGoal = { intelligenceViewModel.deleteGoal(it) },
+                            newGoalId = intelligenceViewModel::newGoalId,
+                            onSaveSettings = { intelligenceViewModel.saveSettings(it) }
+                        )
+                    }
 
                     "INSIGHTS_TRANSACTIONS" -> ActivityScreen(
                         transactions = transactions,

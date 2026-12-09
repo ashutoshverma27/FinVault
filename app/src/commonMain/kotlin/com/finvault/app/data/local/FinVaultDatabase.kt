@@ -26,7 +26,11 @@ import kotlinx.coroutines.IO
         CardStatementEntity::class,
         CardEntity::class,
         LoanEntity::class,
-        EpfAccountEntity::class
+        EpfAccountEntity::class,
+        GoalEntity::class,
+        InsightFeedbackEntity::class,
+        IntelligenceSettingsEntity::class,
+        ForecastLogEntity::class
     ],
     version = FinVaultDatabase.VERSION,
     exportSchema = true
@@ -53,8 +57,10 @@ abstract class FinVaultDatabase : RoomDatabase() {
 
     abstract fun epfDao(): EpfDao
 
+    abstract fun intelligenceDao(): IntelligenceDao
+
     companion object {
-        const val VERSION = 9
+        const val VERSION = 10
 
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -250,9 +256,48 @@ abstract class FinVaultDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS goals (
+                        id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, targetMinor INTEGER NOT NULL,
+                        targetDateMillis INTEGER, savedMinor INTEGER NOT NULL, monthlyContributionMinor INTEGER NOT NULL,
+                        createdAt INTEGER NOT NULL, PRIMARY KEY(id)
+                    )
+                    """
+                )
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS insight_feedback (
+                        insightKey TEXT NOT NULL, status TEXT NOT NULL, label TEXT, updatedAt INTEGER NOT NULL,
+                        PRIMARY KEY(insightKey)
+                    )
+                    """
+                )
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS intelligence_settings (
+                        id INTEGER NOT NULL, expectedReturnBp INTEGER NOT NULL, inflationBp INTEGER NOT NULL,
+                        withdrawalRateBp INTEGER NOT NULL, monthlyExpenseOverrideMinor INTEGER NOT NULL,
+                        monthlyInvestMinor INTEGER NOT NULL, PRIMARY KEY(id)
+                    )
+                    """
+                )
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS forecast_log (
+                        monthKey TEXT NOT NULL, predictedMinor INTEGER NOT NULL, lowMinor INTEGER NOT NULL,
+                        highMinor INTEGER NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(monthKey)
+                    )
+                    """
+                )
+            }
+        }
+
         private val database: FinVaultDatabase by lazy {
             databaseBuilder()
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()
