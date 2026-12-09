@@ -1,5 +1,5 @@
 package com.finvault.app
 
 object Features {
-    const val AUTO_IMPORT = false
+    const val AUTO_IMPORT = true
 }

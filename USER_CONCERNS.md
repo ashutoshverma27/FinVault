@@ -164,3 +164,15 @@ under the right section, with the enforcing code location. Update existing lines
 
 - **Add EPF and home loan tracking (keep "Wealth" tab).** EPF: passbook PDF import or manual balances + monthly; employee + employer (+ est. interest) count in net worth, EPS shown but not counted. Loans: liability account per loan; EMI auto-posted on its date, interest as spend, principal reduces the loan.
   Code: `ui/EpfLoans.kt`, `finance/EpfMath.kt`, `finance/LoanMath.kt`, `finance/EpfPassbookParser.kt`, `data/repository/LoanEpfRepository.kt`, migration 8→9 in `data/local/FinVaultDatabase.kt`, tabs in `ui/PortfolioScreen.kt`, net worth in `ui/HomeScreen.kt` (`NetWorthCard`).
+
+## Mentor / lifestyle intelligence (OwnWealth vision)
+- **Never judge a one-time purchase.** Only repeated payments (≥6 payments over ≥4 weeks, ≥60% of weeks) form a habit, so a ₹60,000 TV or a one-off emergency can't trigger drift. — `SpendingBehaviourAnalyzer.findHabits`, `LifestyleDriftTest` (b, f)
+- **Detection must not need a category or merchant**; unnamed payments group by amount band + time of day, and a habit that changes merchant (metro → bike → cab) is joined by timing. — `SpendingBehaviourAnalyzer.clusterKey`
+- **No fixed ₹ thresholds to judge spending.** Verdicts compare against the user's own income, surplus and goals; price rise is adjusted for before calling a cost "up". — `LifestyleDriftDetector.assess`, `IntelligenceConfig`
+- Goals, FIRE number, forecast and every projection show their assumptions; hypothetical returns are never presented as guaranteed. Work in `commonMain` so iOS gets it too. — `WealthMath`, `MentorInsightEngine`, `ui/MentorScreen.kt`, migration 9→10
+
+## Release v2 (branch `release/v2`, cut from `release/v1`)
+- v2 turns **SMS, Gmail and notification-listener detection back on**: `Features.AUTO_IMPORT = true` (Inbox tab, SMS/Gmail sync),
+  and the manifest has `READ_SMS`, `RECEIVE_SMS`, foreground-service data sync, `POST_NOTIFICATIONS`, `IncomingSmsReceiver` and
+  `MailNotificationListener`. Manual accounts/cards from v1 still work and use the same IDs. Play Console data-safety and
+  SMS-permission declarations must be updated before shipping. — `Features.kt`, `androidMain/AndroidManifest.xml`
