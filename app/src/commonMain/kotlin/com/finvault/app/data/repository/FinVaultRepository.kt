@@ -1510,8 +1510,9 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     suspend fun setOwnerName(name: String) {
         val clean = name.trim().replace(Regex("""\s+"""), " ")
         val store = com.finvault.app.platform.keyValueStore(PROFILE_STORE)
-        MerchantKey.fromMerchant(ownerName())?.let { database.merchantRuleDao().delete(it) }
+        val oldKey = MerchantKey.fromMerchant(ownerName())
         store.putString(KEY_OWNER_NAME, clean)
+        oldKey?.let { database.merchantRuleDao().delete(it) }
         MerchantKey.fromMerchant(clean)?.let { database.merchantRuleDao().upsert(MerchantRuleEntity(it, MerchantRuleEntity.OWNER, "")) }
         remapAutoPostedSms()
         removeEmailDuplicates()

@@ -72,7 +72,8 @@ fun HomeScreen(
     /** EPF counted in net worth (employee + employer + estimated interest; pension excluded). */
     epfValueMinor: Long = 0L,
     /** One-time card (local backup restore / setup), shown under the greeting. */
-    topCard: (@Composable () -> Unit)? = null
+    topCard: (@Composable () -> Unit)? = null,
+    ownerName: String = ""
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -84,7 +85,7 @@ fun HomeScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item { Greeting() }
+        item { Greeting(ownerName) }
         if (topCard != null) item { topCard() }
         item { NetWorthCard(balances, holdingsValueMinor, epfValueMinor) }
 
@@ -175,15 +176,16 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Greeting() {
+private fun Greeting(ownerName: String) {
     val hour = com.finvault.app.platform.nowMillis().toLocalDateTime().hour
     val greeting = when (hour) {
         in 5..11 -> "Good morning"
         in 12..16 -> "Good afternoon"
         else -> "Good evening"
     }
+    val first = ownerName.trim().substringBefore(' ')
     Text(
-        greeting,
+        if (first.isEmpty()) greeting else "$greeting, $first",
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

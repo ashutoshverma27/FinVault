@@ -146,10 +146,11 @@ class FinanceViewModel : ViewModel() {
     /** The account holder's full name, used to recognise transfers between own accounts. Blank until set. */
     val ownerName: StateFlow<String> = _ownerName
 
-    fun setOwnerName(name: String) {
+    fun setOwnerName(name: String, onResult: (Result<Unit>) -> Unit = {}) {
         viewModelScope.launch {
-            runCatching { repository.setOwnerName(name) }
+            val result = runCatching { repository.setOwnerName(name) }
             _ownerName.value = FinVaultRepository.ownerName()
+            onResult(result)
         }
     }
 

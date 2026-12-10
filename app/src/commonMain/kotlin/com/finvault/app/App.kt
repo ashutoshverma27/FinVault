@@ -231,7 +231,13 @@ fun FinVaultApp(
     if (editingName) {
         com.finvault.app.ui.OwnerNameDialog(
             current = ownerName,
-            onSave = { viewModel.setOwnerName(it); editingName = false; notify("Name saved. Checking your transfers.") },
+            onSave = { name ->
+                editingName = false
+                viewModel.setOwnerName(name) { result ->
+                    result.onSuccess { notify("Name saved. Checking your transfers.") }
+                        .onFailure { notify("Could not finish saving your name: ${it.message ?: "unknown error"}") }
+                }
+            },
             onClose = { editingName = false }
         )
     }
@@ -329,6 +335,7 @@ fun FinVaultApp(
             Crossfade(targetState = if (tab == Tab.INSIGHTS) "INSIGHTS_${insightsView.name}" else tab.name, label = "tab") { current ->
                 when (current) {
                     Tab.HOME.name -> HomeScreen(
+                        ownerName = ownerName,
                         holdingsValueMinor = holdings.sumOf { it.valueMinor },
                         epfValueMinor = com.finvault.app.ui.epfCountedMinor(epfAccounts),
                         balances = balances.map { b ->

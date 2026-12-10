@@ -34,7 +34,8 @@ object SameMovement {
     fun matches(a: Movement, b: Movement): Boolean {
         if (a.amountMinor != b.amountMinor) return false
         val gap = kotlin.math.abs(a.occurredAt - b.occurredAt)
-        val sameReference = references(a.reference, b.reference)
+        // An email quotes order / payment ids the SMS never has, so no shared id between channels proves nothing.
+        val sameReference = references(a.reference, b.reference).takeUnless { it == false && a.isEmail != b.isEmail }
         val maxGap = when (sameReference) {
             true -> REFERENCE_WINDOW
             false -> CONFLICTING_REFERENCE_WINDOW
