@@ -122,9 +122,9 @@ object AffordabilityEngine {
         val invested = (q.upfrontMinor * (1 + i).pow(n)).toLong() +
             if (i > 0) (q.monthlyMinor * ((1 + i).pow(n) - 1) / i).toLong() else q.monthlyMinor * n
         val extra = buildList {
-            add("Over $n months you would pay ${formatInr(total)} in total" +
-                if (q.upfrontMinor > 0) " (${formatInr(q.upfrontMinor)} now + ${formatInr(q.monthlyMinor * n)} in monthly payments)." else ".")
-            add("Invested instead at an assumed ${r.assumptions.expectedReturnPct.toInt()}% a year, that money could be about ${formatInrCompact(invested)} after $n months. An illustration, not a promise.")
+            add("Total over $n months: ${formatInrCompact(total)}" +
+                if (q.upfrontMinor > 0) " (${formatInrCompact(q.upfrontMinor)} now + ${formatInrCompact(q.monthlyMinor * n)} monthly)." else ".")
+            add("Invested instead (${r.assumptions.expectedReturnPct.toInt()}%/yr): ~${formatInrCompact(invested)}. Illustration only.")
         }
         return base.copy(points = base.points + extra)
     }
@@ -142,60 +142,75 @@ object AffordabilityEngine {
             addAll(up.points)
             add("Monthly payment ${formatInrCompact(q.monthlyMinor)}: ${mo.verdict.label}.")
             addAll(mo.points)
-            if (q.tenureMonths == null) add("I don't know how long the monthly payment runs. Add it, e.g. \"for 5 years\", to see the total cost.")
+            if (q.tenureMonths == null) add("Add a duration, e.g. \"for 5 years\", for the total cost.")
         }
         return AffordResult(verdict, headline, points, (up.options + mo.options).distinct())
     }
 
-    /** Not enough history for spending and surplus, but the balance alone can still answer easy cases. */
+    /**
+     * With little history there is no "usual spending", but balance, card dues and EMIs are known.
+     * Judges the one-time amount against free cash and says plainly what it can't see.
+     */
     private fun balanceOnly(q: PurchaseQuestion, r: IntelligenceReport): AffordResult {
-        val liquid = r.liquidMinor
-        val note = "I only have ${r.monthsOfHistory} full month(s) of history, so I'm judging from your balance of ${formatInr(liquid)} alone."
-        val biggest = maxOf(q.upfrontMinor, q.monthlyMinor)
-        return when {
-            q.upfrontMinor > liquid -> AffordResult(
-                AffordVerdict.NOT_NOW, "Not from the cash you have recorded.",
-                listOf(note, "The amount due now is ${formatInr(q.upfrontMinor - liquid)} more than that balance."), emptyList()
-            )
-            biggest * 50 <= liquid -> AffordResult(
-                AffordVerdict.COMFORTABLE, "Yes. ${q.summary()} is small next to your balance.", listOf(note), emptyList()
-            )
-            else -> AffordResult(
-                AffordVerdict.UNKNOWN, "I need a couple of months of history to answer this properly.",
-                listOf(note, "I can't yet tell what you normally spend and save each month."), emptyList()
+        val free = r.liquidMinor - r.commitmentsMinor
+        val due = if (r.commitmentsMinor > 0) " (after ${formatInrCompact(r.commitmentsMinor)} of card dues and EMIs)" else ""
+        val caveat = "I can't see your usual monthly bills yet, so check what's coming up first."
+        if (q.upfrontMinor == 0L) {
+            return AffordResult(
+                AffordVerdict.UNKNOWN, "Can't judge a monthly cost yet.",
+                listOf("Needs about 2 more months of history to see what you save each month."), emptyList()
             )
         }
+        val share = if (free > 0) q.upfrontMinor.toDouble() / free else 2.0
+        val verdict = when {
+            q.upfrontMinor > free -> AffordVerdict.NOT_NOW
+            share <= 0.10 -> AffordVerdict.COMFORTABLE
+            share <= 0.35 -> AffordVerdict.MANAGEABLE
+            else -> AffordVerdict.STRETCH
+        }
+        val headline = when (verdict) {
+            AffordVerdict.COMFORTABLE -> "Yes. A small part of your free cash."
+            AffordVerdict.MANAGEABLE -> "Yes, you can cover it. It uses a fair part of your free cash."
+            AffordVerdict.STRETCH -> "You can cover it, but it takes most of your free cash."
+            else -> "Not from your recorded cash."
+        }
+        val points = buildList {
+            add("Free cash ${formatInrCompact(free)}$due.")
+            if (verdict != AffordVerdict.NOT_NOW) add("After buying: ${formatInrCompact(free - q.upfrontMinor)} (${(share * 100).toInt()}% used).")
+            if (q.monthlyMinor > 0) add("The ${formatInrCompact(q.monthlyMinor)}/month can't be judged yet.")
+            add(caveat)
+        }
+        return AffordResult(verdict, headline, points, emptyList())
     }
 
     private fun oneTime(amount: Long, r: IntelligenceReport, monthlyExpense: Long): AffordResult {
         val points = mutableListOf<String>()
         val options = mutableListOf<String>()
-        val liquid = r.liquidMinor
+        val liquid = r.liquidMinor - r.commitmentsMinor
         val after = liquid - amount
         val cushionBefore = liquid.toDouble() / monthlyExpense
         val cushionAfter = after.toDouble() / monthlyExpense
         val surplus = r.avgMonthlySurplusMinor
 
-        points += "Cash and bank balance: ${formatInr(liquid)} (about ${one(cushionBefore)} months of your spending)."
-        if (after >= 0) points += "After this: ${formatInr(after)}, about ${one(cushionAfter)} months of spending."
-        else points += "This is ${formatInr(-after)} more than the cash and bank balance you have recorded."
-        if (surplus > 0) points += "That is ${one(amount.toDouble() / surplus)} months of your usual surplus (${formatInrCompact(surplus)} a month)."
-        else points += "Recent months show no surplus after expenses, so there is no regular saving to replace it."
+        if (after >= 0) points += "Free cash ${formatInrCompact(liquid)} → ${formatInrCompact(after)} (${one(cushionBefore)} → ${one(cushionAfter)} months of spending)."
+        else points += "Free cash ${formatInrCompact(liquid)}; this is ${formatInrCompact(-after)} more."
+        if (surplus > 0) points += "About ${one(amount.toDouble() / surplus)} months of your savings (${formatInrCompact(surplus)}/month)."
+        else points += "No monthly surplus recently."
 
         if (r.forecast.ready) {
             val projected = r.forecast.spentSoFarMinor + amount
             if (projected > r.forecast.highMinor) {
-                points += "This month's spending would reach ${formatInrCompact(projected)}, above your usual range of up to ${formatInrCompact(r.forecast.highMinor)}."
+                points += "Takes this month to ${formatInrCompact(projected)}, above your usual max of ${formatInrCompact(r.forecast.highMinor)}."
             }
         }
         val behind = r.goals.filter { it.status == GoalStatus.BEHIND }
-        if (behind.isNotEmpty()) points += "${behind.joinToString { it.name }} ${if (behind.size == 1) "is" else "are"} already behind schedule."
+        if (behind.isNotEmpty()) points += "Behind schedule: ${behind.joinToString { it.name }}."
 
         if (r.fire.ready) {
             val years = WealthMath.yearsToTarget(r.fire.investableMinor, r.fire.monthlyInvestMinor, r.fire.fireNumberMinor, r.assumptions.realReturn)
             val with = WealthMath.yearsToTarget(r.fire.investableMinor + amount, r.fire.monthlyInvestMinor, r.fire.fireNumberMinor, r.assumptions.realReturn)
             if (years != null && with != null && years - with >= 0.05) {
-                points += "If you invested this instead, financial independence could arrive about ${one(years - with)} years sooner (an illustration, not a promise)."
+                points += "Invested instead: independence ~${one(years - with)} yrs sooner."
             }
         }
 
@@ -207,27 +222,27 @@ object AffordabilityEngine {
             else -> AffordVerdict.MANAGEABLE
         }
         val headline = when (verdict) {
-            AffordVerdict.COMFORTABLE -> "Yes. ${formatInr(amount)} fits within what you normally save in a month."
-            AffordVerdict.MANAGEABLE -> "You can afford it, but it will dent your savings or goals."
-            AffordVerdict.STRETCH -> "Possible, but it leaves your safety cushion under $CUSHION_MONTHS months."
-            AffordVerdict.NOT_NOW -> if (after < 0) "Not from the cash you have recorded." else "Not right now. It would leave you with under a month of expenses."
+            AffordVerdict.COMFORTABLE -> "Yes. Fits within a month's savings."
+            AffordVerdict.MANAGEABLE -> "Affordable, but it dents your savings or goals."
+            AffordVerdict.STRETCH -> "Possible, but leaves under $CUSHION_MONTHS months of cushion."
+            AffordVerdict.NOT_NOW -> if (after < 0) "Not from your recorded cash." else "Not now. Leaves under a month of expenses."
             AffordVerdict.UNKNOWN -> ""
         }
         when (verdict) {
-            AffordVerdict.COMFORTABLE -> options += "Buy it, and keep your regular investing going."
+            AffordVerdict.COMFORTABLE -> options += "Buy it and keep investing as usual."
             AffordVerdict.MANAGEABLE -> {
-                options += "Buy it, and pause extra spending for a few weeks to rebuild the gap."
-                if (surplus > 0) options += "Save for about ${one(amount.toDouble() / surplus)} months first and pay without touching your cushion."
+                options += "Buy it, then trim extras for a few weeks."
+                if (surplus > 0) options += "Or save ~${one(amount.toDouble() / surplus)} months first."
             }
             AffordVerdict.STRETCH, AffordVerdict.NOT_NOW -> {
                 val shortfall = (CUSHION_MONTHS * monthlyExpense).toLong() + amount - liquid
                 if (surplus > 0 && shortfall > 0) options += "Wait about ${kotlin.math.ceil(shortfall.toDouble() / surplus).toInt().coerceAtLeast(1)} month(s) of saving, then buy."
-                options += "If it's needed now, a cheaper option keeps your cushion intact."
-                options += "Check any EMI against your monthly surplus, not just the price."
+                options += "A cheaper option keeps your cushion."
+                options += "Check any EMI against your monthly surplus."
             }
             AffordVerdict.UNKNOWN -> {}
         }
-        options += "These checks use your recorded balances. Add accounts that aren't tracked to make this more accurate."
+        options += "Based on tracked accounts only."
         return AffordResult(verdict, headline, points, options)
     }
 
@@ -236,21 +251,21 @@ object AffordabilityEngine {
         val options = mutableListOf<String>()
         val surplus = r.avgMonthlySurplusMinor
         val yearly = monthly * 12
-        points += "It adds ${formatInr(monthly)} a month, ${formatInr(yearly)} a year."
+        points += "${formatInrCompact(monthly)}/month, ${formatInrCompact(yearly)}/year."
         if (surplus > 0) {
             val share = monthly.toDouble() / surplus
-            points += "That is ${(share * 100).toInt()}% of your usual monthly surplus (${formatInrCompact(surplus)})."
-            points += "Your surplus would drop to ${formatInrCompact(surplus - monthly)} a month."
+            points += "${(share * 100).toInt()}% of your monthly surplus (${formatInrCompact(surplus)})."
+            points += "Surplus drops to ${formatInrCompact(surplus - monthly)}/month."
         } else {
-            points += "Recent months show no surplus after expenses, so this would come from savings."
+            points += "No monthly surplus recently, so it would come from savings."
         }
-        points += "Spending would rise from about ${formatInrCompact(monthlyExpense)} to ${formatInrCompact(monthlyExpense + monthly)} a month."
+        points += "Spending ${formatInrCompact(monthlyExpense)} → ${formatInrCompact(monthlyExpense + monthly)}/month."
         val cost = WealthMath.futureValueMinor(monthly, 10, r.assumptions.expectedReturnPct)
-        points += "Over 10 years that money could instead grow to about ${formatInrCompact(cost)} if invested at an assumed ${r.assumptions.expectedReturnPct.toInt()}% a year."
+        points += "Invested instead (${r.assumptions.expectedReturnPct.toInt()}%/yr): ~${formatInrCompact(cost)} in 10 yrs."
         val behind = r.goals.filter { it.status == GoalStatus.BEHIND }
-        if (behind.isNotEmpty()) points += "${behind.joinToString { it.name }} ${if (behind.size == 1) "is" else "are"} already behind schedule."
+        if (behind.isNotEmpty()) points += "Behind schedule: ${behind.joinToString { it.name }}."
         WealthMath.yearsSaved(r.fire, monthly)?.takeIf { it >= 0.1 }?.let {
-            points += "Investing that amount instead could bring financial independence about ${one(it)} years sooner."
+            points += "Invested instead: independence ~${one(it)} yrs sooner."
         }
 
         val share = if (surplus > 0) monthly.toDouble() / surplus else Double.MAX_VALUE
@@ -261,14 +276,14 @@ object AffordabilityEngine {
             else -> AffordVerdict.COMFORTABLE
         }
         val headline = when (verdict) {
-            AffordVerdict.COMFORTABLE -> "Yes. It's small next to what you save each month."
-            AffordVerdict.MANAGEABLE -> "You can carry it, but it takes a real share of your savings."
-            AffordVerdict.STRETCH -> "A stretch. It would use most of what you save each month."
-            AffordVerdict.NOT_NOW -> "Not right now. You have no monthly surplus to cover it."
+            AffordVerdict.COMFORTABLE -> "Yes. Small next to your monthly savings."
+            AffordVerdict.MANAGEABLE -> "Doable, but takes a real share of your savings."
+            AffordVerdict.STRETCH -> "A stretch. Uses most of your monthly savings."
+            AffordVerdict.NOT_NOW -> "Not now. No monthly surplus to cover it."
             AffordVerdict.UNKNOWN -> ""
         }
-        options += "Fine if it's worth it to you. A monthly cost is a long commitment, so check how long it runs."
-        if (verdict >= AffordVerdict.STRETCH) options += "A smaller plan, or a later start, keeps your goals on track."
+        options += "Fine if it's worth it. Check how long it runs."
+        if (verdict >= AffordVerdict.STRETCH) options += "A smaller plan or later start protects your goals."
         return AffordResult(verdict, headline, points, options)
     }
 

@@ -47,7 +47,7 @@ class LifestyleDriftTest {
     }
 
     private fun analyse(list: List<FinancialTransactionEntity>) = IntelligenceEngine.analyse(
-        EngineInput(list, emptyMap(), emptyList(), emptyList(), null, emptyList(), 0, 0, now, cfg)
+        EngineInput(list, emptyMap(), emptyList(), emptyList(), null, emptyList(), 0, 0, 0, now, cfg)
     )
 
     @Test fun a_gradualCommuteIncrease_isDetectedWithoutCategoryAndNotJudged() {
@@ -62,7 +62,7 @@ class LifestyleDriftTest {
         assertTrue(insight.persistent)
         assertTrue(insight.opportunityCost.all { it.nominalMinor > it.todaysMoneyMinor })
         assertFalse(insight.verdict == Verdict.CONCERNING)
-        assertTrue(MentorInsightEngine.message(insight, analyse(list).fire, analyse(list).assumptions).uncertain.contains("purpose"))
+        assertTrue(MentorInsightEngine.message(insight, analyse(list).fire, analyse(list).assumptions).uncertain.contains("unknown"))
     }
 
     @Test fun b_oneTimeExpensivePurchase_neverFlagged() {
@@ -110,15 +110,28 @@ class LifestyleDriftTest {
     @Test fun g_downPaymentAndEmi_worstPartDecidesAndTotalCostShown() {
         val list = baseLedger { 100_000 }
         fun report(liquidRupees: Long) = IntelligenceEngine.analyse(
-            EngineInput(list, emptyMap(), emptyList(), emptyList(), null, emptyList(), 0, liquidRupees * 100, now, cfg)
+            EngineInput(list, emptyMap(), emptyList(), emptyList(), null, emptyList(), 0, liquidRupees * 100, 0, now, cfg)
         )
         val ok = AffordabilityEngine.assess(PurchaseQuestion(200_000_00, 10_000_00, 60), report(500_000))
         assertTrue(ok.verdict <= AffordVerdict.MANAGEABLE)
-        assertTrue(ok.points.any { it.contains("in total") })
+        assertTrue(ok.points.any { it.contains("Total over") })
         val heavyEmi = AffordabilityEngine.assess(PurchaseQuestion(200_000_00, 60_000_00, 60), report(500_000))
         assertTrue(heavyEmi.verdict >= AffordVerdict.STRETCH)
         val noCash = AffordabilityEngine.assess(PurchaseQuestion(200_000_00, 10_000_00, 60), report(150_000))
         assertEquals(AffordVerdict.NOT_NOW, noCash.verdict)
+    }
+
+    @Test fun h_littleHistory_hidesTargetAndForecastButStillAnswersFromFreeCash() {
+        val list = baseLedger { 100_000 }.filter { it.occurredAt < monday + 3 * WEEK_MS }
+        val r = IntelligenceEngine.analyse(
+            EngineInput(list, emptyMap(), emptyList(), emptyList(), null, emptyList(), 0, 200_000_00, 10_000_00, now, cfg)
+        )
+        assertFalse(r.fire.ready)
+        assertFalse(r.forecast.ready)
+        val a = AffordabilityEngine.assess(PurchaseQuestion(25_000_00), r)
+        assertEquals(AffordVerdict.MANAGEABLE, a.verdict)
+        assertTrue(a.points.any { it.contains("Free cash") })
+        assertEquals(AffordVerdict.NOT_NOW, AffordabilityEngine.assess(PurchaseQuestion(195_000_00), r).verdict)
     }
 
     @Test fun shortHistory_isNotTreatedAsEstablished() {

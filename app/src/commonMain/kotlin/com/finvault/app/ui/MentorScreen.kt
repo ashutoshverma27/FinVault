@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -45,11 +46,11 @@ import com.finvault.app.platform.toLocalDate
 private const val MONTH_MS = 2_629_800_000L
 
 private fun yearsText(y: Double?): String = when {
-    y == null -> "more than 60 years"
+    y == null -> "60+ years"
     y < 0.1 -> "now"
     else -> {
         val tenths = kotlin.math.round(y * 10).toLong()
-        "${tenths / 10}.${tenths % 10} years"
+        "${tenths / 10}.${tenths % 10} yrs"
     }
 }
 
@@ -86,19 +87,19 @@ fun MentorScreen(
         item {
             FvCard {
                 Text(MentorInsightEngine.overview(report), style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill(report.maturity.label, MaterialTheme.colorScheme.secondary)
-                    Pill("${report.monthsOfHistory} months of history", MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${report.monthsOfHistory} ${if (report.monthsOfHistory == 1) "month" else "months"} of history",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
-        item { SectionHeader("Changes in your habits") }
+        item { SectionHeader("Habit changes") }
         if (report.insights.isEmpty()) {
             item {
                 Text(
-                    "No repeated spending has changed meaningfully against your own history. One-off purchases are recorded but never flagged.",
+                    "No habit changes found. One-off purchases are never flagged.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -107,14 +108,16 @@ fun MentorScreen(
             InsightCard(insight, report, onConfirm, onDismiss)
         }
 
-        item { SectionHeader("Next month") }
-        item { ForecastCard(report) }
+        if (report.forecast.ready) {
+            item { SectionHeader("Forecast") }
+            item { ForecastCard(report) }
+        }
 
         item { SectionHeader("Goals", trailing = "Add") { editingGoal = newGoal(newGoalId()) } }
         if (report.goals.isEmpty()) {
             item {
                 Text(
-                    "Add a goal like a home, a vehicle or an emergency fund. I'll tell you what it needs each month.",
+                    "Add a goal, such as a home or an emergency fund.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -126,11 +129,14 @@ fun MentorScreen(
         }
 
         item { SectionHeader("Financial independence", trailing = "Settings") { showSettings = true } }
-        item { FireCard(report.fire, report.projectedInvestable.firstOrNull { it.years == 10 }?.nominalMinor) }
+        item {
+            if (report.fire.ready) FireCard(report.fire, report.projectedInvestable.firstOrNull { it.years == 10 }?.nominalMinor)
+            else Text(report.fire.notReadyReason.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
 
         item {
             Text(
-                "Projections use your own history and the stated assumptions. They are illustrations, not promises or advice.",
+                "Illustrations from your data, not advice.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -172,27 +178,19 @@ private fun InsightCard(
     val msg = remember(insight, report.fire) { MentorInsightEngine.message(insight, report.fire, report.assumptions) }
 
     FvCard(onClick = { expanded = !expanded }) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Pill(insight.verdict.label, verdictColor(insight.verdict))
-            Pill(insight.maturity.label, MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        Pill(insight.verdict.label, verdictColor(insight.verdict))
         Spacer(Modifier.height(8.dp))
-        Text(msg.headline, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "About ${money(insight.incrementalMonthlyMinor)} more a month than before",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("+${money(insight.incrementalMonthlyMinor)} / month", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(2.dp))
+        Text(msg.headline, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (expanded) {
             Spacer(Modifier.height(12.dp))
-            MessagePart("What I noticed", msg.observed)
-            MessagePart("Compared with before", msg.versusBefore)
-            MessagePart("Why it may matter", msg.whyItMatters)
+            MessagePart("What changed", listOf(msg.observed, msg.versusBefore).filter { it.isNotBlank() }.joinToString(" "))
+            MessagePart("Why it matters", msg.whyItMatters)
             MessagePart("Long term", msg.longTerm)
-            Text("Your options", style = MaterialTheme.typography.labelLarge)
-            msg.choices.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
-            Spacer(Modifier.height(8.dp))
-            MessagePart("What I'm unsure about", msg.uncertain)
+            Text("Options", style = MaterialTheme.typography.labelLarge)
+            msg.choices.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp)) }
+            Spacer(Modifier.height(10.dp))
             Text("Recent payments", style = MaterialTheme.typography.labelLarge)
             insight.evidence.forEach {
                 Text(
@@ -200,10 +198,12 @@ private fun InsightCard(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Spacer(Modifier.height(10.dp))
+            Text(msg.uncertain, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { onDismiss(insight.key) }) { Text("Worth it, hide") }
-                OutlinedButton(onClick = { naming = true }) { Text(if (insight.confirmed) "Rename" else "Track & name") }
+                FilledTonalButton(onClick = { onDismiss(insight.key) }) { Text("Worth it") }
+                OutlinedButton(onClick = { naming = true }) { Text(if (insight.confirmed) "Rename" else "Name it") }
             }
         }
     }
@@ -233,23 +233,26 @@ private fun ForecastCard(report: IntelligenceReport) {
     val f = report.forecast
     FvCard {
         if (!f.ready) {
-            Text("I need about 3 months of spending to forecast. So far: ${f.monthsOfHistory}.", style = MaterialTheme.typography.bodyMedium)
+            Text("Needs 3 months of spending (have ${f.monthsOfHistory}).", style = MaterialTheme.typography.bodyMedium)
             return@FvCard
         }
-        Text("Expected spending", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Expected spend", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(money(f.expectedMinor), style = MaterialTheme.typography.headlineSmall)
-        Text("Likely range ${money(f.lowMinor, compact = true)} – ${money(f.highMinor, compact = true)}", style = MaterialTheme.typography.bodyMedium)
-        Text("Spent so far this month: ${money(f.spentSoFarMinor)}", style = MaterialTheme.typography.bodyMedium)
+        Text(
+            "Range ${money(f.lowMinor, compact = true)}–${money(f.highMinor, compact = true)}",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(10.dp))
+        Text("Spent so far ${money(f.spentSoFarMinor)}", style = MaterialTheme.typography.bodyMedium)
         f.projectedMonthEndLiquidMinor?.let {
-            Text("Expected cash and bank at month end: ${money(it)}", style = MaterialTheme.typography.bodyMedium)
+            Text("Cash at month end ${money(it)}", style = MaterialTheme.typography.bodyMedium)
         }
         if (report.forecastChecks.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text("How past forecasts did", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(10.dp))
             report.forecastChecks.forEach {
                 val err = kotlin.math.round(it.errorPct).toInt()
                 Text(
-                    "Predicted ${money(it.predictedMinor, compact = true)}, actual ${money(it.actualMinor, compact = true)} (${if (err >= 0) "+" else ""}$err%)",
+                    "Past forecast ${money(it.predictedMinor, compact = true)} vs actual ${money(it.actualMinor, compact = true)} (${if (err >= 0) "+" else ""}$err%)",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -276,8 +279,7 @@ private fun GoalCard(g: GoalProgress, avgSurplusMinor: Long, onClick: () -> Unit
         Text("${money(g.savedMinor, true)} of ${money(g.targetMinor, true)}", style = MaterialTheme.typography.bodyMedium)
         g.requiredMonthlyMinor?.let { req ->
             Text(
-                "Needs ${money(req)} a month for ${g.monthsLeft} months (assuming ${g.assumedReturnPct.toInt()}% a year). " +
-                    "You set aside ${money(g.monthlyContributionMinor)}; recently you've kept about ${money(avgSurplusMinor.coerceAtLeast(0))} a month in total.",
+                "Needs ${money(req)}/month · you set aside ${money(g.monthlyContributionMinor)} · you save ~${money(avgSurplusMinor.coerceAtLeast(0))}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -286,39 +288,34 @@ private fun GoalCard(g: GoalProgress, avgSurplusMinor: Long, onClick: () -> Unit
 
 @Composable
 private fun FireCard(plan: FirePlan, tenYearMinor: Long?) {
-    FvCard {
+    var details by remember { mutableStateOf(false) }
+    FvCard(onClick = { details = !details }) {
         if (!plan.ready) {
             Text(plan.notReadyReason.orEmpty(), style = MaterialTheme.typography.bodyMedium)
             return@FvCard
         }
-        Text("Number to aim for", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Target", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(money(plan.fireNumberMinor), style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "${money(plan.annualExpenseMinor, true)} a year of spending ÷ ${plan.assumptions.withdrawalRatePct}% yearly withdrawal, in today's money.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         ProgressTrack(plan.progress.toFloat(), MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(6.dp))
-        Text(
-            "${money(plan.investableMinor, true)} invested so far (${(plan.progress * 100).toInt()}%)",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        Spacer(Modifier.height(16.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text("${money(plan.investableMinor, true)} invested (${(plan.progress * 100).toInt()}%)", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(12.dp))
         Text(
-            "At ${money(plan.monthlyInvestMinor)} a month${if (plan.monthlyInvestIsAuto) " (your recent average surplus)" else ""}: about ${yearsText(plan.yearsToFire)}.",
+            "${yearsText(plan.yearsToFire)} at ${money(plan.monthlyInvestMinor)}/month",
             style = MaterialTheme.typography.titleSmall
         )
-        Spacer(Modifier.height(10.dp))
-        FireNote("Range: ${yearsText(plan.yearsOptimistic)} if returns run 2 points higher, ${yearsText(plan.yearsPessimistic)} if lower.")
-        plan.probabilityWithinHorizon?.let {
-            FireNote("Chance of getting there within ${plan.horizonYears} years across uncertain returns: ${(it * 100).toInt()}%.")
+        if (plan.monthlyInvestIsAuto) {
+            FireNote("From your recent surplus")
         }
-        tenYearMinor?.let {
-            FireNote("Invested money in 10 years at this pace: about ${money(it, true)} (not adjusted for inflation).")
+        if (details) {
+            Spacer(Modifier.height(8.dp))
+            FireNote("Best/worst: ${yearsText(plan.yearsOptimistic)} – ${yearsText(plan.yearsPessimistic)}")
+            plan.probabilityWithinHorizon?.let { FireNote("${(it * 100).toInt()}% chance within ${plan.horizonYears} years") }
+            tenYearMinor?.let { FireNote("About ${money(it, true)} invested in 10 years (before inflation)") }
+            FireNote("Target = yearly spending ${money(plan.annualExpenseMinor, true)} ÷ ${plan.assumptions.withdrawalRatePct}%, in today's money")
+        } else {
+            FireNote("Tap for details")
         }
     }
 }
@@ -368,10 +365,10 @@ private fun GoalDialog(goal: GoalEntity, isNew: Boolean, onSave: (GoalEntity) ->
                         )
                     }
                 }
-                OutlinedTextField(target, { target = it }, label = { Text("Target amount (₹)") }, singleLine = true)
-                OutlinedTextField(saved, { saved = it }, label = { Text("Saved so far (₹)") }, singleLine = true)
-                OutlinedTextField(monthly, { monthly = it }, label = { Text("Setting aside each month (₹)") }, singleLine = true)
-                OutlinedTextField(months, { months = it }, label = { Text("Months from now (optional)") }, singleLine = true)
+                OutlinedTextField(target, { target = it }, label = { Text("Target ₹") }, singleLine = true)
+                OutlinedTextField(saved, { saved = it }, label = { Text("Saved ₹") }, singleLine = true)
+                OutlinedTextField(monthly, { monthly = it }, label = { Text("Monthly ₹") }, singleLine = true)
+                OutlinedTextField(months, { months = it }, label = { Text("Months to go (optional)") }, singleLine = true)
             }
         },
         confirmButton = {
@@ -413,11 +410,11 @@ private fun SettingsDialog(s: IntelligenceSettingsEntity, onSave: (IntelligenceS
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(ret, { ret = it }, label = { Text("Expected yearly return (%)") }, singleLine = true)
-                OutlinedTextField(inflation, { inflation = it }, label = { Text("Yearly inflation (%)") }, singleLine = true)
-                OutlinedTextField(wr, { wr = it }, label = { Text("Withdrawal rate (%)") }, singleLine = true)
-                OutlinedTextField(expense, { expense = it }, label = { Text("Monthly spending (₹), blank = from history") }, singleLine = true)
-                OutlinedTextField(invest, { invest = it }, label = { Text("Monthly investing (₹), blank = my surplus") }, singleLine = true)
+                OutlinedTextField(ret, { ret = it }, label = { Text("Return %") }, singleLine = true)
+                OutlinedTextField(inflation, { inflation = it }, label = { Text("Inflation %") }, singleLine = true)
+                OutlinedTextField(wr, { wr = it }, label = { Text("Withdrawal %") }, singleLine = true)
+                OutlinedTextField(expense, { expense = it }, label = { Text("Monthly spend ₹ (blank = auto)") }, singleLine = true)
+                OutlinedTextField(invest, { invest = it }, label = { Text("Monthly invest ₹ (blank = auto)") }, singleLine = true)
             }
         },
         confirmButton = {
@@ -445,51 +442,57 @@ private fun AskCard(report: IntelligenceReport) {
     var result by remember { mutableStateOf<com.finvault.app.intelligence.AffordResult?>(null) }
     var asked by remember { mutableStateOf<com.finvault.app.intelligence.PurchaseQuestion?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var more by remember { mutableStateOf(false) }
     val parsed = remember(text) { com.finvault.app.intelligence.AffordabilityEngine.parse(text) }
     val single = parsed != null && (parsed.upfrontMinor > 0) != (parsed.monthlyMinor > 0)
     val isMonthly = override ?: ((parsed?.monthlyMinor ?: 0L) > 0)
 
+    fun check() {
+        val q = parsed
+        if (q == null) {
+            error = "No amount found. Try 20k or 20,000."
+            result = null
+        } else {
+            val question = if (single) fixSingle(q, isMonthly) else q
+            asked = question
+            more = false
+            result = com.finvault.app.intelligence.AffordabilityEngine.assess(question, report)
+        }
+    }
+
     FvCard {
-        Text("Ask the mentor", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Can I afford it? Try \"can I afford a 20k phone\" or \"down payment of 2L, then EMI of 10k a month for 5 years\".",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(12.dp))
+        Text("Can I afford it?", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = text,
             onValueChange = { text = it; error = null; override = null },
-            label = { Text("Amount or question") },
+            placeholder = { Text("20k phone, or 2L down + 10k EMI", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+            singleLine = true,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { check() }),
             modifier = Modifier.fillMaxWidth()
         )
+        Spacer(Modifier.height(8.dp))
+        androidx.compose.material3.Button(onClick = { check() }, modifier = Modifier.fillMaxWidth()) { Text("Check") }
         if (parsed != null) {
             Spacer(Modifier.height(8.dp))
-            Text("I read this as: ${(if (single) fixSingle(parsed, isMonthly) else parsed).summary()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                (if (single) fixSingle(parsed, isMonthly) else parsed).summary(),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         if (single) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.FilterChip(selected = !isMonthly, onClick = { override = false }, label = { Text("One-time") })
-                androidx.compose.material3.FilterChip(selected = isMonthly, onClick = { override = true }, label = { Text("Every month") })
+                androidx.compose.material3.FilterChip(selected = isMonthly, onClick = { override = true }, label = { Text("Monthly") })
             }
         }
-        Spacer(Modifier.height(8.dp))
-        FilledTonalButton(onClick = {
-            val q = parsed
-            if (q == null) {
-                error = "I couldn't find an amount. Try something like 20k or 20,000."
-                result = null
-            } else {
-                val question = if (single) fixSingle(q, isMonthly) else q
-                asked = question
-                result = com.finvault.app.intelligence.AffordabilityEngine.assess(question, report)
-            }
-        }) { Text("Check") }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
 
         result?.let { r ->
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(12.dp))
             val color = when (r.verdict) {
@@ -499,20 +502,21 @@ private fun AskCard(report: IntelligenceReport) {
                 com.finvault.app.intelligence.AffordVerdict.NOT_NOW -> MaterialTheme.colorScheme.error
                 com.finvault.app.intelligence.AffordVerdict.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill(r.verdict.label, color)
-                asked?.let { Pill(it.summary(), MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
+            Pill(r.verdict.label, color)
             Spacer(Modifier.height(8.dp))
             Text(r.headline, style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(8.dp))
-            r.points.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 6.dp)) }
-            if (r.options.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Text("What you could do", style = MaterialTheme.typography.labelLarge)
+            val shown = if (more) r.points else r.points.take(3)
+            shown.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 4.dp)) }
+            if (more && r.options.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("Options", style = MaterialTheme.typography.labelLarge)
                 r.options.forEach {
-                    Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                 }
+            }
+            if (r.points.size > 3 || r.options.isNotEmpty()) {
+                TextButton(onClick = { more = !more }) { Text(if (more) "Less" else "More") }
             }
         }
     }

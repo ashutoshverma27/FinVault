@@ -9,6 +9,8 @@ interface KeyValueStore {
     fun putInt(key: String, value: Int)
     fun getLong(key: String, default: Long): Long
     fun putLong(key: String, value: Long)
+    fun getString(key: String): String?
+    fun putString(key: String, value: String)
 }
 
 expect fun keyValueStore(name: String): KeyValueStore

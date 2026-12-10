@@ -141,6 +141,18 @@ class FinanceViewModel : ViewModel() {
         }
     }
 
+    private val _ownerName = kotlinx.coroutines.flow.MutableStateFlow(FinVaultRepository.ownerName())
+
+    /** The account holder's full name, used to recognise transfers between own accounts. Blank until set. */
+    val ownerName: StateFlow<String> = _ownerName
+
+    fun setOwnerName(name: String) {
+        viewModelScope.launch {
+            runCatching { repository.setOwnerName(name) }
+            _ownerName.value = FinVaultRepository.ownerName()
+        }
+    }
+
     fun addTransaction(
         command: TransactionCommand,
         onResult: (Result<Unit>) -> Unit
@@ -345,6 +357,6 @@ class FinanceViewModel : ViewModel() {
 
     private companion object {
         const val KEY_SMS_MAPPING_VERSION = "sms_mapping_version"
-        const val SMS_MAPPING_VERSION = 13
+        const val SMS_MAPPING_VERSION = 14
     }
 }

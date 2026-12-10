@@ -30,7 +30,8 @@ class IntelligenceViewModel : ViewModel() {
         val transactions: List<com.finvault.app.data.local.FinancialTransactionEntity>,
         val categoryNames: Map<String, String>,
         val investable: Long,
-        val liquid: Long
+        val liquid: Long,
+        val commitments: Long
     )
 
     private data class UserData(
@@ -44,18 +45,24 @@ class IntelligenceViewModel : ViewModel() {
         db.transactionDao().observeTransactions(),
         db.accountDao().observeAccountBalances(),
         db.holdingDao().observeAll(),
-        db.epfDao().observeAll()
-    ) { tx, balances, holdings, epf ->
+        db.epfDao().observeAll(),
+        db.loanDao().observeAll()
+    ) { tx, balances, holdings, epf, loans ->
         val investmentsAccount = balances.firstOrNull { it.accountId == FinVaultRepository.INVESTMENTS }?.balanceMinor ?: 0L
         val liquid = balances.filter {
             it.accountType == "ASSET" && it.isOwned && it.accountId != FinVaultRepository.INVESTMENTS &&
                 !it.accountId.startsWith("loan_") && it.balanceMinor > 0
         }.sumOf { it.balanceMinor }
+        // Money already spoken for: what is owed on cards, and next month's loan EMIs.
+        val cardDues = balances.filter {
+            it.accountType == "LIABILITY" && it.isOwned && !it.accountId.startsWith("loan_") && it.balanceMinor > 0
+        }.sumOf { it.balanceMinor }
         Ledger(
             tx,
             balances.filter { it.accountType == "EXPENSE" }.associate { it.accountId to it.name },
             holdings.sumOf { it.valueMinor } + com.finvault.app.ui.epfCountedMinor(epf) + investmentsAccount.coerceAtLeast(0),
-            liquid
+            liquid,
+            cardDues + loans.sumOf { it.emiMinor }
         )
     }
 
@@ -69,7 +76,7 @@ class IntelligenceViewModel : ViewModel() {
             val now = nowMillis()
             val cfg = IntelligenceConfig()
             val result = IntelligenceEngine.analyse(
-                EngineInput(l.transactions, l.categoryNames, u.goals, u.feedback, u.settings, u.forecasts, l.investable, l.liquid, now, cfg)
+                EngineInput(l.transactions, l.categoryNames, u.goals, u.feedback, u.settings, u.forecasts, l.investable, l.liquid, l.commitments, now, cfg)
             )
             // Remember this month's forecast once so it can be checked against what really happens.
             if (result.forecast.ready) {

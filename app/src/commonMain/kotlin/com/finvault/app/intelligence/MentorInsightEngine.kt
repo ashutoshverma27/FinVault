@@ -62,7 +62,7 @@ object MentorInsightEngine {
         }
 
         val uncertain = buildString {
-            append("Based on repeated payments only; I don't know the exact purpose or place.")
+            append("Based on repeated payments only. Purpose and place unknown.")
             if (i.categoryName == null) append(" No category was needed to find this.")
             if (i.maturity < DataMaturity.ESTABLISHED) append(" The pattern is still ${i.maturity.label.lowercase()}.")
             append(" Confidence ${(i.confidence * 100).toInt()}%.")
@@ -79,9 +79,9 @@ object MentorInsightEngine {
 
     /** One calm line for the top of the screen. */
     fun overview(r: IntelligenceReport): String = when {
-        r.monthsOfHistory < 2 -> "I'm still learning your normal. A couple more months of history and I can start spotting changes."
-        r.insights.none { it.shouldAlert } -> "Nothing needs your attention. Your regular spending looks steady against your own history."
-        else -> "${r.insights.count { it.shouldAlert }} repeated spending change(s) are worth a look."
+        r.monthsOfHistory < 2 -> "Still learning your normal. Needs ~2 more months."
+        r.insights.none { it.shouldAlert } -> "All steady. Nothing needs attention."
+        else -> "${r.insights.count { it.shouldAlert }} habit change(s) worth a look."
     }
 
     private fun one(v: Double): String {

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Badge
@@ -146,6 +147,17 @@ fun FinVaultApp(
     val monthPendingSms by monthlyViewModel.pendingSmsSummary.collectAsStateWithLifecycle()
     val monthTransactions by monthlyViewModel.monthTransactions.collectAsStateWithLifecycle()
 
+    val ownerName by viewModel.ownerName.collectAsStateWithLifecycle()
+    var editingName by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        // Ask once, on first use, so self transfers can be recognised.
+        val profile = com.finvault.app.platform.keyValueStore("finvault_profile")
+        if (Features.AUTO_IMPORT && ownerName.isBlank() && profile.getInt("name_prompted", 0) == 0) {
+            profile.putInt("name_prompted", 1)
+            editingName = true
+        }
+    }
+
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
     var insightsView by rememberSaveable { mutableStateOf(InsightsView.MONTHLY) }
     fun openInsights(view: InsightsView = InsightsView.MONTHLY) {
@@ -216,6 +228,14 @@ fun FinVaultApp(
         }
     }
 
+    if (editingName) {
+        com.finvault.app.ui.OwnerNameDialog(
+            current = ownerName,
+            onSave = { viewModel.setOwnerName(it); editingName = false; notify("Name saved. Checking your transfers.") },
+            onClose = { editingName = false }
+        )
+    }
+
     CompositionLocalProvider(LocalHideAmounts provides hideAmounts) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -241,6 +261,16 @@ fun FinVaultApp(
                         )
                     },
                     actions = {
+                        IconButton(onClick = { editingName = true }) {
+                            androidx.compose.material3.BadgedBox(badge = {
+                                if (ownerName.isBlank()) androidx.compose.material3.Badge()
+                            }) {
+                                Icon(
+                                    Icons.Rounded.Person,
+                                    contentDescription = if (ownerName.isBlank()) "Add your name" else "Your name: $ownerName"
+                                )
+                            }
+                        }
                         IconButton(onClick = { hideAmounts = !hideAmounts }) {
                             Icon(
                                 if (hideAmounts) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,

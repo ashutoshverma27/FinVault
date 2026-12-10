@@ -180,5 +180,7 @@ data class IntelligenceReport(
     val assumptions: FireAssumptions,
     val investableMinor: Long,
     val liquidMinor: Long,
+    /** Card dues plus loan EMIs coming up: money already spoken for. */
+    val commitmentsMinor: Long,
     val projectedInvestable: List<Projection>
 )

@@ -34,6 +34,8 @@ actual fun keyValueStore(name: String): KeyValueStore {
         override fun getLong(key: String, default: Long) =
             if (defaults.objectForKey(key) == null) default else defaults.integerForKey(key)
         override fun putLong(key: String, value: Long) = defaults.setInteger(value, forKey = key)
+        override fun getString(key: String): String? = defaults.stringForKey(key)
+        override fun putString(key: String, value: String) = defaults.setObject(value, forKey = key)
     }
 }
 

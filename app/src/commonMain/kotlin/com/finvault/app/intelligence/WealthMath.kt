@@ -117,12 +117,14 @@ object WealthMath {
         annualExpenseMinor: Long,
         assumptions: FireAssumptions,
         monthsOfHistory: Int,
+        hasOverride: Boolean = false,
         horizonYears: Int = 15
     ): FirePlan {
         val number = (annualExpenseMinor / (assumptions.withdrawalRatePct / 100)).roundToLong()
+        // Spending from under 3 months is too thin to base a target on: wait, or use the user's own figure.
         val notReady = when {
-            monthsOfHistory < 3 && annualExpenseMinor <= 0 -> "Needs about 3 months of spending history, or enter your monthly expenses in FIRE settings."
-            annualExpenseMinor <= 0 -> "Enter your monthly expenses in FIRE settings."
+            !hasOverride && monthsOfHistory < 3 -> "Needs 3 months of history, or set your monthly spend in Settings."
+            annualExpenseMinor <= 0 -> "Set your monthly spend in Settings."
             else -> null
         }
         if (notReady != null) {

@@ -16,6 +16,7 @@ data class EngineInput(
     val forecasts: List<ForecastLogEntity>,
     val investableMinor: Long,
     val liquidMinor: Long,
+    val commitmentsMinor: Long = 0,
     val now: Long,
     val cfg: IntelligenceConfig
 )
@@ -78,7 +79,8 @@ object IntelligenceEngine {
         val autoInvest = avgSurplus.coerceAtLeast(0)
         val monthlyInvest = (s?.monthlyInvestMinor ?: 0L).takeIf { it > 0 } ?: autoInvest
         val fire = WealthMath.fireFor(
-            input.investableMinor, monthlyInvest, (s?.monthlyInvestMinor ?: 0L) <= 0, monthlyExpense * 12, assumptions, months
+            input.investableMinor, monthlyInvest, (s?.monthlyInvestMinor ?: 0L) <= 0, monthlyExpense * 12, assumptions, months,
+            hasOverride = (s?.monthlyExpenseOverrideMinor ?: 0L) > 0
         )
 
         val forecast = forecast(closed, current, input.liquidMinor)
@@ -102,6 +104,7 @@ object IntelligenceEngine {
             assumptions = assumptions,
             investableMinor = input.investableMinor,
             liquidMinor = input.liquidMinor,
+            commitmentsMinor = input.commitmentsMinor,
             projectedInvestable = WealthMath.projectCorpus(input.investableMinor, monthlyInvest, planCfg, listOf(1, 5, 10))
         )
     }
