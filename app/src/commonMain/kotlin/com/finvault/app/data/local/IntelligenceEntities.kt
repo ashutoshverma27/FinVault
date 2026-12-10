@@ -89,3 +89,20 @@ interface IntelligenceDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun logForecast(forecast: ForecastLogEntity)
 }
+
+/** An email already read at this [version] of the parser, so later syncs skip downloading it again. */
+@Entity(tableName = "mail_seen")
+data class MailSeenEntity(
+    @PrimaryKey val id: String,
+    val version: Int,
+    val seenAt: Long = com.finvault.app.platform.nowMillis()
+)
+
+@Dao
+interface MailSeenDao {
+    @Query("SELECT id FROM mail_seen WHERE version = :version AND id IN (:ids)")
+    suspend fun seen(ids: List<String>, version: Int): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun markSeen(items: List<MailSeenEntity>)
+}

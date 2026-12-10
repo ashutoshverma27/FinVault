@@ -50,11 +50,7 @@ object SameMovement {
         return outgoing || incoming
     }
 
-    private fun references(a: String?, b: String?): Boolean? {
-        if (a == null || b == null) return null
-        if (a == b) return true
-        return a.length >= 10 && b.length >= 10 && a.takeLast(10) == b.takeLast(10)
-    }
+    private fun references(a: String?, b: String?): Boolean? = com.finvault.app.sms.SmsParser.referencesOverlap(a, b)
 
     private fun specific(id: String) = id.startsWith("bank_") || id.startsWith("card_")
 

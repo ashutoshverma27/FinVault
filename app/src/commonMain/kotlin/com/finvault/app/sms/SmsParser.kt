@@ -183,7 +183,20 @@ object SmsParser {
         )
     )
 
+    /** Order / payment / invoice / merchant ids, which emails often quote instead of (or beside) the bank's UTR. */
+    private val orderIdPattern = Regex(
+        """(?i)\b(?:order|payment|booking|invoice|receipt|merchant|bank|auth(?:orization)?|approval)\s*(?:ref(?:erence)?\s*)?(?:no|num|number|id|code)\.?\s*[:#-]?\s*(?:is\s*)?([A-Z0-9][A-Z0-9-]{5,29})\b"""
+    )
+
     private val salaryPattern = Regex("""(?i)\b(salary|sal cr|payroll)\b""")
+
+    /** Employer / payroll mail: "Salary of INR 1,20,000 credited", "Net pay for November: Rs 98,000". */
+    private val salaryNoticePattern = Regex("""(?i)\b(salary|payroll|net pay|net salary|take[- ]?home|pay ?slip)\b""")
+    private val salaryPaidPattern = Regex("""(?i)\b(credited|deposited|disbursed|processed|paid|transferred|credit)\b|net pay|net salary|take[- ]?home""")
+    private val salaryNotYetPattern = Regex("""(?i)(will be|to be|scheduled|expected|on or before|reminder|submit|declare|declaration|deadline|query|enquiry|not credited|delay|hold|withheld)""")
+    private val netAmountPattern = Regex(
+        """(?i)(?:net (?:pay|salary)|take[- ]?home(?: pay| salary)?|amount credited|salary(?: of| for [A-Za-z]+(?: \d{4})?)?|credited)[^0-9₹]{0,40}(?:₹|rs\.?|inr)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
+    )
 
     private val atmPattern = Regex("""(?i)\b(atm|cash withdrawal|withdrawn at|cash wdl)\b""")
 
@@ -225,6 +238,8 @@ object SmsParser {
         Regex("""(?i);\s*([A-Za-z0-9&'._\- ]{2,40}?)\s+credited\b"""),
         Regex("""(?i)\bat\s+([A-Za-z0-9&'._\- ]{2,40}?)(?=\s+on\b|\s+for\b|\s+via\b|\s+ref|\s+txn|\s+avl|\s*[.,;(]|\s+\d{1,2}[-/]|$)"""),
         Regex("""(?i)\b(?:trf to|paid to|sent to|transferred to|towards|to vpa|to)\s+(?:vpa\s+)?([A-Za-z0-9@&'._\- ]{2,40}?)(?=\s+on\b|\s+from\b|\s+ref|\s+upi|\s+via\b|\s+avl|\s+not you|\s*[.,;(]|\s+\d{1,2}[-/]|$)"""),
+        // "credited ... by NEFT from ACME TECHNOLOGIES PVT LTD": "from" alone, so "by NEFT" isn't taken as the name.
+        Regex("""(?i)\bfrom\s+(?:vpa\s+)?([A-Za-z0-9@&'._\- ]{2,40}?)(?=\s+on\b|\s+ref|\s+upi|\s+via\b|\s+avl|\s+utr|\s+txn|\s*[.,;(]|\s+\d{1,2}[-/]|$)"""),
         Regex("""(?i)\b(?:from|by)\s+(?:vpa\s+)?([A-Za-z0-9@&'._\- ]{2,40}?)(?=\s+on\b|\s+ref|\s+upi|\s+via\b|\s+avl|\s*[.,;(]|\s+\d{1,2}[-/]|$)"""),
         Regex("""(?i)\binfo[:\s]+([A-Za-z0-9&'._\-/ ]{2,40}?)(?=\s*[.,;]|\s+avl|$)""")
     )
@@ -360,6 +375,15 @@ object SmsParser {
     )
 
     fun parse(body: String): ParsedSms? {
+        val message = body.trim().replace(Regex("""\s+"""), " ")
+        // A payslip quotes gross, deductions and net pay: the net figure is what arrives in the bank.
+        if (Regex("""(?i)net (?:pay|salary)|take[- ]?home""").containsMatchIn(message)) {
+            parseSalaryNotice(message)?.let { return it }
+        }
+        return parseBankAlert(body) ?: parseSalaryNotice(message)
+    }
+
+    private fun parseBankAlert(body: String): ParsedSms? {
 
         val message = body.trim().replace(Regex("""\s+"""), " ")
 
@@ -527,6 +551,31 @@ object SmsParser {
             otherAccountHints = otherAccountHints,
             accountIsDebitCard = accountIsDebitCard,
             balanceAfterMinor = if (isCreditCard) null else extractBalance(message),
+            transactionDate = extractDate(message)
+        )
+    }
+
+    /**
+     * Salary often arrives only as an email from the employer or payroll tool, without an account
+     * number or a bank-style verb. Needs a salary word, a "credited / paid / net pay" word and an amount.
+     */
+    private fun parseSalaryNotice(message: String): ParsedSms? {
+        if (!salaryNoticePattern.containsMatchIn(message) || !salaryPaidPattern.containsMatchIn(message)) return null
+        if (salaryNotYetPattern.containsMatchIn(message) || debitPattern.containsMatchIn(message)) return null
+        val net = netAmountPattern.find(message)?.groupValues?.get(1)?.let(::toMinor)?.takeIf { it > 0 }
+        val amount = net ?: extractAmount(message)?.first ?: return null
+        val ownMatch = ownAccountMatch(message, false, true)
+        return ParsedSms(
+            amountMinor = amount,
+            suggestedType = "INCOME",
+            title = "Salary",
+            confidence = 75,
+            reviewNote = "Salary credit detected from an employer or payroll email.",
+            manualOnly = false,
+            accountHint = ownMatch?.let { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } },
+            suggestedCategoryId = FinVaultRepository.SALARY_INCOME,
+            suggestedAccountId = FinVaultRepository.BANK,
+            referenceId = extractReference(message),
             transactionDate = extractDate(message)
         )
     }
@@ -797,13 +846,26 @@ object SmsParser {
         )
     }
 
+    /**
+     * Every id the message quotes (UPI ref / UTR / RRN, order, payment or invoice id), joined by "|".
+     * An SMS and an email for one payment usually share at least one of them; see [referencesOverlap].
+     */
     internal fun extractReference(message: String): String? {
-        for (pattern in referencePatterns) {
+        val found = linkedSetOf<String>()
+        for (pattern in referencePatterns + orderIdPattern) {
             for (match in pattern.findAll(message)) {
-                val ref = match.groupValues[1].uppercase()
-                if (ref.count { it.isDigit() } >= 6) return ref
+                val ref = match.groupValues[1].uppercase().replace("-", "")
+                if (ref.count { it.isDigit() } >= 6) found += ref
             }
         }
-        return null
+        return found.takeIf { it.isNotEmpty() }?.joinToString("|")
+    }
+
+    /** True / false if both sides quote ids and they do / don't share one; null if either side has none. */
+    fun referencesOverlap(a: String?, b: String?): Boolean? {
+        if (a == null || b == null) return null
+        val xs = a.split('|')
+        val ys = b.split('|')
+        return xs.any { x -> ys.any { y -> x == y || (x.length >= 10 && y.length >= 10 && x.takeLast(10) == y.takeLast(10)) } }
     }
 }

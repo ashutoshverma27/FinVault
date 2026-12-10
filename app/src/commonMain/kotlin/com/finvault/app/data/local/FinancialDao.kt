@@ -395,6 +395,12 @@ interface TransactionDao {
     @Query("UPDATE financial_transactions SET fromAccountId = :fromId, toAccountId = :toId WHERE id = :id")
     suspend fun updateTransferAccounts(id: String, fromId: String, toId: String): Int
 
+    @Query("SELECT * FROM financial_transactions WHERE type = 'INCOME' AND categoryAccountId = :categoryId ORDER BY occurredAt")
+    suspend fun getIncomeInCategory(categoryId: String): List<FinancialTransactionEntity>
+
+    @Query("UPDATE financial_transactions SET title = :title WHERE id = :id")
+    suspend fun updateTitle(id: String, title: String): Int
+
     @Query("UPDATE financial_transactions SET categoryAccountId = :categoryId WHERE id = :id")
     suspend fun updateCategory(id: String, categoryId: String): Int
 

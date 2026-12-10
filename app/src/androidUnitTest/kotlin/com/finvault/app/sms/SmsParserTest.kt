@@ -416,3 +416,65 @@ class SmsParserTest {
         assertTrue(sms.accountIsDebitCard)
     }
 }
+
+class SalaryAndReferenceTest {
+    @org.junit.Test fun salaryEmailWithoutAccountNumberIsIncome() {
+        val p = SmsParser.parse("Salary credited. Your net pay for November 2026 of INR 1,20,000.00 has been credited to your bank account.")!!
+        org.junit.Assert.assertEquals("INCOME", p.suggestedType)
+        org.junit.Assert.assertEquals("Salary", p.title)
+        org.junit.Assert.assertEquals(12_000_000L, p.amountMinor)
+    }
+
+    @org.junit.Test fun payslipNetPayIsUsedNotGross() {
+        val p = SmsParser.parse("Payslip for November. Gross pay: Rs 1,50,000. Net pay: Rs 1,20,000 credited to your account.")!!
+        org.junit.Assert.assertEquals(12_000_000L, p.amountMinor)
+    }
+
+    @org.junit.Test fun futureOrReminderSalaryIsIgnored() {
+        org.junit.Assert.assertNull(SmsParser.parse("Reminder: salary of Rs 1,20,000 will be credited on 1st. Submit your declaration."))
+    }
+
+    @org.junit.Test fun smsUtrAndEmailOrderIdShareAnId() {
+        val sms = SmsParser.extractReference("Rs 450 debited from A/c XX1234 via UPI Ref 412345678901 to SWIGGY")
+        val email = SmsParser.extractReference("Order ID: ODR998877665. Payment of Rs 450 successful. UPI Ref No: 412345678901")
+        org.junit.Assert.assertEquals(true, SmsParser.referencesOverlap(sms, email))
+        val other = SmsParser.extractReference("Order ID: ODR111222333 Payment Rs 450 UPI Ref 999999999999")
+        org.junit.Assert.assertEquals(false, SmsParser.referencesOverlap(sms, other))
+        org.junit.Assert.assertNull(SmsParser.referencesOverlap(sms, null))
+    }
+}
+
+class SalaryDetectorTest {
+    private val day = 86_400_000L
+    private fun credit(id: String, payer: String, rupees: Long, dayNo: Long) =
+        SalaryDetector.Credit(id, payer, rupees * 100, 1_767_571_200_000L + dayNo * day)
+
+    @org.junit.Test fun monthlyCreditFromACompanyIsSalary() {
+        val ids = SalaryDetector.salaryCredits(
+            listOf(
+                credit("1", "From ACME TECHNOLOGIES PVT LTD", 120_000, 0),
+                credit("2", "From ACME TECHNOLOGIES PVT LTD", 120_000, 31),
+                credit("3", "From ACME TECHNOLOGIES PVT LTD", 122_000, 59)
+            )
+        )
+        org.junit.Assert.assertEquals(setOf("1", "2", "3"), ids)
+    }
+
+    @org.junit.Test fun twoMonthsAreEnough() {
+        val ids = SalaryDetector.salaryCredits(listOf(credit("1", "From Globex Solutions Ltd", 90_000, 0), credit("2", "From Globex Solutions Ltd", 90_000, 30)))
+        org.junit.Assert.assertEquals(2, ids.size)
+    }
+
+    @org.junit.Test fun personsBanksAndOneOffsAreNotSalary() {
+        org.junit.Assert.assertTrue(SalaryDetector.salaryCredits(listOf(credit("1", "From Rahul Sharma", 50_000, 0), credit("2", "From Rahul Sharma", 50_000, 30))).isEmpty())
+        org.junit.Assert.assertTrue(SalaryDetector.salaryCredits(listOf(credit("1", "From HDFC Bank Ltd", 900, 0), credit("2", "From HDFC Bank Ltd", 900, 30))).isEmpty())
+        org.junit.Assert.assertTrue(SalaryDetector.salaryCredits(listOf(credit("1", "From ACME TECHNOLOGIES PVT LTD", 120_000, 0))).isEmpty())
+        org.junit.Assert.assertTrue(SalaryDetector.salaryCredits(listOf(credit("1", "From ACME TECHNOLOGIES PVT LTD", 120_000, 0), credit("2", "From ACME TECHNOLOGIES PVT LTD", 120_000, 5))).isEmpty())
+    }
+
+    @org.junit.Test fun companyCreditEmailGetsPayerInTitle() {
+        val p = SmsParser.parse("Rs 1,20,000.00 credited to A/c XX1234 on 01-12-26 by NEFT from ACME TECHNOLOGIES PVT LTD. Ref No N123456789012")!!
+        org.junit.Assert.assertEquals("INCOME", p.suggestedType)
+        org.junit.Assert.assertTrue(p.title, p.title.contains("ACME", ignoreCase = true))
+    }
+}

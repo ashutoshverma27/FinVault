@@ -7,6 +7,7 @@ import com.finvault.app.platform.toLocalDate
 import com.finvault.app.data.local.*
 import com.finvault.app.domain.ledger.TransactionCommand
 import com.finvault.app.sms.MerchantKey
+import com.finvault.app.sms.SalaryDetector
 import com.finvault.app.sms.SmsRules
 import com.finvault.app.sms.SmsParser
 import com.finvault.app.sms.SmsPosting
@@ -48,8 +49,13 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
          */
         const val OTHER_OWN = "account_other_own"
 
-        /** Account-holder names on UPI / IMPS SMS. Payments to / from these are self transfers. */
-        val OWNER_NAMES = listOf("Ashutosh Verma")
+        private const val PROFILE_STORE = "finvault_profile"
+        private const val KEY_OWNER_NAME = "full_name"
+
+        /** The account holder's name as banks print it on UPI / IMPS alerts. Payments to / from it are self transfers. */
+        fun ownerName(): String = com.finvault.app.platform.keyValueStore(PROFILE_STORE).getString(KEY_OWNER_NAME).orEmpty()
+
+        fun ownerNames(): List<String> = listOf(ownerName()).filter { it.isNotBlank() }
 
         private const val SELF_TRANSFER_WINDOW = 30 * 60_000L
         private const val CARD_PAYMENT_WINDOW = 3 * 24 * 60 * 60_000L
@@ -341,11 +347,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      * Same reference, allowing for banks that print only the last digits.
      * Returns null when either side has no reference (unknown).
      */
-    private fun referencesMatch(a: String?, b: String?): Boolean? {
-        if (a == null || b == null) return null
-        if (a == b) return true
-        return a.length >= 10 && b.length >= 10 && a.takeLast(10) == b.takeLast(10)
-    }
+    private fun referencesMatch(a: String?, b: String?): Boolean? = SmsParser.referencesOverlap(a, b)
 
     private fun isOwnAsset(accountId: String?) = accountId == BANK || accountId?.startsWith("bank_") == true
 
@@ -752,7 +754,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     private suspend fun ownerTransfer(posting: SmsPosting): TransactionCommand? {
         val command = posting.command
         val payee = command.title.removePrefix("From ").trim()
-        val isOwner = OWNER_NAMES.any { MerchantKey.isOwnerName(payee, it) } ||
+        val isOwner = ownerNames().any { MerchantKey.isOwnerName(payee, it) } ||
                 (posting.merchantKey ?: MerchantKey.fromTitle(command.title))
                     ?.let { database.merchantRuleDao().get(it)?.kind == MerchantRuleEntity.OWNER } == true
         if (!isOwner) return null
@@ -812,7 +814,32 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
     /** Auto-adds every SMS still waiting in the review queue, oldest first so transfer pairs match. */
     suspend fun autoPostPendingSms(): Int = withContext(Dispatchers.IO) {
-        database.smsObservationDao().getAllPendingOldestFirst().count { autoPostSms(it) }
+        val posted = database.smsObservationDao().getAllPendingOldestFirst().count { autoPostSms(it) }
+        detectRecurringSalary()
+        posted
+    }
+
+    /**
+     * Credits that arrive monthly from an organisation are salary, whatever the message said.
+     * Only moves credits still in the default "Other income" category, so a category the user
+     * chose is never overwritten. Returns how many were moved.
+     */
+    suspend fun detectRecurringSalary(): Int = withContext(Dispatchers.IO) {
+        val dao = database.transactionDao()
+        val credits = dao.getIncomeInCategory(OTHER_INCOME)
+            .map { SalaryDetector.Credit(it.id, it.title, it.amountMinor, it.occurredAt) }
+        val ids = SalaryDetector.salaryCredits(credits)
+        if (ids.isEmpty()) return@withContext 0
+        var moved = 0
+        database.withTransaction {
+            dao.getIncomeInCategory(OTHER_INCOME).filter { it.id in ids }.forEach {
+                if (moveCategory(it, SALARY_INCOME)) {
+                    dao.updateTitle(it.id, "Salary")
+                    moved++
+                }
+            }
+        }
+        moved
     }
 
     /**
@@ -1471,9 +1498,23 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         database.accountDao().rename(BANK, if (com.finvault.app.Features.AUTO_IMPORT) "Bank (a/c no. not in SMS)" else "Bank account")
         database.accountDao().rename(CREDIT_CARD, if (com.finvault.app.Features.AUTO_IMPORT) "Card (card no. not in SMS)" else "Credit card")
         database.accountDao().rename(OTHER_OWN, "Self transfers awaiting other bank")
-        OWNER_NAMES.mapNotNull { MerchantKey.fromMerchant(it) }.forEach { key ->
+        ownerNames().mapNotNull { MerchantKey.fromMerchant(it) }.forEach { key ->
             database.merchantRuleDao().upsert(MerchantRuleEntity(key, MerchantRuleEntity.OWNER, ""))
         }
+    }
+
+    /**
+     * Saves the account holder's full name and re-checks auto-added alerts, so payments to or
+     * from that name become transfers between the user's own accounts instead of spending / income.
+     */
+    suspend fun setOwnerName(name: String) {
+        val clean = name.trim().replace(Regex("""\s+"""), " ")
+        val store = com.finvault.app.platform.keyValueStore(PROFILE_STORE)
+        MerchantKey.fromMerchant(ownerName())?.let { database.merchantRuleDao().delete(it) }
+        store.putString(KEY_OWNER_NAME, clean)
+        MerchantKey.fromMerchant(clean)?.let { database.merchantRuleDao().upsert(MerchantRuleEntity(it, MerchantRuleEntity.OWNER, "")) }
+        remapAutoPostedSms()
+        removeEmailDuplicates()
     }
 
     suspend fun record(command: TransactionCommand) {
