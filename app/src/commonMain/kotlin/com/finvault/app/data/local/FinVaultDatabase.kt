@@ -63,7 +63,7 @@ abstract class FinVaultDatabase : RoomDatabase() {
     abstract fun mailSeenDao(): MailSeenDao
 
     companion object {
-        const val VERSION = 12
+        const val VERSION = 13
 
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -323,9 +323,31 @@ abstract class FinVaultDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("DROP TABLE IF EXISTS mail_seen")
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS mail_seen (
+                        id TEXT NOT NULL, version INTEGER NOT NULL, seenAt INTEGER NOT NULL, PRIMARY KEY(id)
+                    )
+                    """
+                )
+                connection.execSQL("DROP TABLE IF EXISTS insight_feedback")
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS insight_feedback (
+                        insightKey TEXT NOT NULL, status TEXT NOT NULL, label TEXT, updatedAt INTEGER NOT NULL,
+                        PRIMARY KEY(insightKey)
+                    )
+                    """
+                )
+            }
+        }
+
         private val database: FinVaultDatabase by lazy {
             databaseBuilder()
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()
