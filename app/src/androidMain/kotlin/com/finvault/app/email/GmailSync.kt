@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import com.finvault.app.data.local.FinVaultDatabase
 import com.finvault.app.data.repository.FinVaultRepository
+import com.finvault.app.data.ImportHistoryWindow
 import com.finvault.app.sms.SmsIngestion
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
@@ -34,7 +35,7 @@ object GmailSync {
     private const val KEY_CONNECTED = "connected"
     private const val KEY_LAST_SYNC = "last_sync_seconds"
     private const val KEY_NEEDS_RECONNECT = "needs_reconnect"
-    private const val FIRST_SYNC_DAYS = 365
+    private const val FIRST_SYNC_DAYS = ImportHistoryWindow.DAYS
     private const val PAGE_SIZE = 250
     private const val PARALLEL_FETCHES = 10
     private const val RECENT_PAGE_SIZE = 50
@@ -68,7 +69,7 @@ object GmailSync {
 
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_SYNC_VERSION = "sync_version"
-    private const val SYNC_VERSION = 16
+    private const val SYNC_VERSION = 18
     private const val KEY_TRASH_DONE = "trash_backfill_done"
     private const val KEY_BACKLOG_TRASH = "backlog_is_trash"
     private const val KEY_LAST_SCANNED = "last_scanned"

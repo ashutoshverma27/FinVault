@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.provider.BaseColumns
 import android.provider.Telephony
 import android.util.Log
+import com.finvault.app.data.ImportHistoryWindow
 import androidx.core.content.ContextCompat
 import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
@@ -269,20 +270,22 @@ class SmsImportWorker(
 
     /** Next page of messages older than the checkpoint, newest first. */
     private fun readOlderPage(checkpoint: Checkpoint): List<SmsRow> {
+        val cutoff = System.currentTimeMillis() - ImportHistoryWindow.MILLIS
         val selection = if (checkpoint.hasPosition) {
-            "${Telephony.Sms.DATE} < ? OR (${Telephony.Sms.DATE} = ? AND ${BaseColumns._ID} < ?)"
+            "(${Telephony.Sms.DATE} < ? OR (${Telephony.Sms.DATE} = ? AND ${BaseColumns._ID} < ?)) AND ${Telephony.Sms.DATE} >= ?"
         } else {
-            null
+            "${Telephony.Sms.DATE} >= ?"
         }
 
         val selectionArgs = if (checkpoint.hasPosition) {
             arrayOf(
                 checkpoint.date.toString(),
                 checkpoint.date.toString(),
-                checkpoint.smsId.toString()
+                checkpoint.smsId.toString(),
+                cutoff.toString()
             )
         } else {
-            null
+            arrayOf(cutoff.toString())
         }
 
         return query(
@@ -295,8 +298,8 @@ class SmsImportWorker(
     /** Next page of messages newer than the watermark, oldest first. */
     private fun readNewerPage(date: Long, id: Long): List<SmsRow> =
         query(
-            "${Telephony.Sms.DATE} > ? OR (${Telephony.Sms.DATE} = ? AND ${BaseColumns._ID} > ?)",
-            arrayOf(date.toString(), date.toString(), id.toString()),
+            "(${Telephony.Sms.DATE} > ? OR (${Telephony.Sms.DATE} = ? AND ${BaseColumns._ID} > ?)) AND ${Telephony.Sms.DATE} >= ?",
+            arrayOf(date.toString(), date.toString(), id.toString(), (System.currentTimeMillis() - ImportHistoryWindow.MILLIS).toString()),
             "${Telephony.Sms.DATE} ASC, ${BaseColumns._ID} ASC"
         )
 
@@ -441,7 +444,7 @@ class SmsImportWorker(
         private const val KEY_WATERMARK_ID = "watermark_id"
         private const val KEY_SCAN_VERSION = "scan_version"
 
-        private const val CURRENT_SCAN_VERSION = 7
+        private const val CURRENT_SCAN_VERSION = 9
 
         private const val PAGE_SIZE = 100
         private const val MAX_PAGES_PER_WORKER = 10
