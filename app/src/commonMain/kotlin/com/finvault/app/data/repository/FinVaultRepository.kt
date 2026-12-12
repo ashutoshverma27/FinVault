@@ -646,6 +646,14 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      *    reference they must be within 30 minutes and both on known accounts.
      *  - the bank-side and card-side SMS of one credit card bill payment.
      */
+    private fun sameConcreteOwnAccount(a: String?, b: String?): Boolean {
+        if (a == b) return true
+        if (a?.startsWith("bank_") != true || b?.startsWith("bank_") != true) return false
+        val bankA = a.removePrefix("bank_").substringBeforeLast('_').removeSuffix("bank")
+        val bankB = b.removePrefix("bank_").substringBeforeLast('_').removeSuffix("bank")
+        return bankA == bankB && a.substringAfterLast('_') == b.substringAfterLast('_')
+    }
+
     private suspend fun findPartner(posting: SmsPosting): Partner? {
         val command = posting.command
         val own = posting.ownAccountId
@@ -665,7 +673,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     command.occurredAt - window, command.occurredAt + window
                 ).firstNotNullOfOrNull { candidate ->
                     val candidateOwn = if (opposite == "INCOME") candidate.toAccountId else candidate.fromAccountId
-                    if (!isOwnAsset(candidateOwn) || candidateOwn == own) return@firstNotNullOfOrNull null
+                    if (!isOwnAsset(candidateOwn) || sameConcreteOwnAccount(candidateOwn, own)) return@firstNotNullOfOrNull null
 
                     when (referencesMatch(ref, referenceOf(candidate))) {
                         true -> Partner(candidate, referenceMatched = true)

@@ -11,9 +11,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.finvault.app.sms.SmsImportScheduler
 import com.finvault.app.ui.SmsScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val viewModel: FinanceViewModel by viewModels()
@@ -29,6 +34,12 @@ class MainActivity : ComponentActivity() {
         if (Features.AUTO_IMPORT) com.finvault.app.email.GmailSyncWorker.schedule(this)
         setContent {
             App(inbox = { args -> Inbox(viewModel, emailViewModel, args) })
+        }
+        lifecycleScope.launch {
+            delay(1_200)
+            withContext(Dispatchers.IO) {
+                com.finvault.app.debug.EmulatorDemoData.seedIfEmpty(this@MainActivity)
+            }
         }
     }
 

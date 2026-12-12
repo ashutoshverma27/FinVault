@@ -36,7 +36,10 @@ data class AccountEntity(
     indices = [
         Index("occurredAt"),
         Index("type"),
-        Index(value = ["sourceObservationId"], unique = true)
+        Index(value = ["sourceObservationId"], unique = true),
+        Index(value = ["canonicalKey"], unique = true),
+        Index("lifecycleStatus"),
+        Index("relatedTransactionId")
     ]
 )
 data class FinancialTransactionEntity(
@@ -54,7 +57,16 @@ data class FinancialTransactionEntity(
     val createdAt: Long = com.finvault.app.platform.nowMillis(),
 
     // Links an approved SMS observation to exactly one ledger transaction.
-    val sourceObservationId: String? = null
+    val sourceObservationId: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "'INR'") val currency: String = "INR",
+    @androidx.room.ColumnInfo(defaultValue = "'SUCCESSFUL'") val lifecycleStatus: String = "SUCCESSFUL",
+    val balanceAfterMinor: Long? = null,
+    @androidx.room.ColumnInfo(defaultValue = "'HIGH'") val matchConfidence: String = "HIGH",
+    @androidx.room.ColumnInfo(defaultValue = "''") val matchReason: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "0") val needsReviewFlag: Boolean = false,
+    val relatedTransactionId: String? = null,
+    val canonicalKey: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val updatedAt: Long = 0
 )
 
 @Entity(
@@ -155,7 +167,9 @@ data class AccountBalance(
     tableName = "sms_observations",
     indices = [
         Index("status"),
-        Index("receivedAt")
+        Index("receivedAt"),
+        Index("linkedTransactionId"),
+        Index(value = ["sourceType", "externalMessageId"], unique = true)
     ]
 )
 data class SmsObservationEntity(
@@ -180,7 +194,9 @@ data class SmsObservationEntity(
     val status: String = "NEEDS_REVIEW",
 
     /** For MERGED: the ledger transaction this alert was matched to (evidence link). */
-    val linkedTransactionId: String? = null
+    val linkedTransactionId: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "'SMS'") val sourceType: String = "SMS",
+    val externalMessageId: String? = null
 )
 
 /**

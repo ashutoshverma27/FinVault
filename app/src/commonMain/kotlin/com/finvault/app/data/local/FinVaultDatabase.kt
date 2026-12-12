@@ -63,7 +63,7 @@ abstract class FinVaultDatabase : RoomDatabase() {
     abstract fun mailSeenDao(): MailSeenDao
 
     companion object {
-        const val VERSION = 13
+        const val VERSION = 15
 
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -345,9 +345,37 @@ abstract class FinVaultDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds the transaction evidence fields present in databases from the newer v14 app. */
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE financial_transactions ADD COLUMN currency TEXT NOT NULL DEFAULT 'INR'")
+                connection.execSQL("ALTER TABLE financial_transactions ADD COLUMN lifecycleStatus TEXT NOT NULL DEFAULT 'SUCCESSFUL'")
+                connection.execSQL("ALTER TABLE financial_transactions ADD COLUMN balanceAfterMinor INTEGER")
+                connection.execSQL("ALTER TABLE financial_transactions ADD COLUMN matchConfidence TEXT NOT NULL DEFAULT 'HIGH'")
+                connection.execSQL("ALTER TABLE financial_transactions ADD COLUMN matchReason TEXT NOT NULL DEFAULT ''")
+                connection.execSQL("ALTER TABLE financial_transactions ADD COLUMN needsReviewFlag INTEGER NOT NULL DEFAULT 0")
+                connection.execSQL("ALTER TABLE financial_transactions ADD COLUMN relatedTransactionId TEXT")
+                connection.execSQL("ALTER TABLE financial_transactions ADD COLUMN canonicalKey TEXT")
+                connection.execSQL("ALTER TABLE financial_transactions ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+                connection.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_financial_transactions_canonicalKey ON financial_transactions(canonicalKey)")
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_financial_transactions_lifecycleStatus ON financial_transactions(lifecycleStatus)")
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_financial_transactions_relatedTransactionId ON financial_transactions(relatedTransactionId)")
+                connection.execSQL("ALTER TABLE sms_observations ADD COLUMN sourceType TEXT NOT NULL DEFAULT 'SMS'")
+                connection.execSQL("ALTER TABLE sms_observations ADD COLUMN externalMessageId TEXT")
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_sms_observations_linkedTransactionId ON sms_observations(linkedTransactionId)")
+                connection.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sms_observations_sourceType_externalMessageId ON sms_observations(sourceType, externalMessageId)")
+            }
+        }
+
+        // Version 14 databases may also contain auxiliary evidence tables. They are retained;
+        // the current app validates and uses its shared ledger tables without discarding them.
+        private val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(connection: SQLiteConnection) = Unit
+        }
+
         private val database: FinVaultDatabase by lazy {
             databaseBuilder()
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()

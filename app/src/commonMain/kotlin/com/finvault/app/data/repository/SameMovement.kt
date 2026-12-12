@@ -61,9 +61,16 @@ object SameMovement {
         else -> null
     }
 
+    private fun bankKey(id: String) = id.removePrefix("bank_").substringBeforeLast('_').removeSuffix("bank")
+
     private fun sameAccount(a: String?, b: String?, close: Boolean): Boolean {
         if (a == null || b == null) return false
         if (a == b) return specific(a) || ((a == BANK || a == CREDIT_CARD) && close)
+        // SMS and bank email can resolve one masked account under different
+        // sender-derived IDs. Bank identity and masked suffix still agree.
+        if (specific(a) && specific(b) && kind(a) == kind(b) &&
+            bankKey(a) == bankKey(b) && a.substringAfterLast('_') == b.substringAfterLast('_')
+        ) return true
         // One alert named the account, the other didn't: same kind of account, close in time.
         val generic = a == BANK || a == CREDIT_CARD || b == BANK || b == CREDIT_CARD
         return generic && close && kind(a) != null && kind(a) == kind(b)

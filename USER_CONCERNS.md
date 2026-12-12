@@ -22,8 +22,11 @@ under the right section, with the enforcing code location. Update existing lines
 - **Credit card bill payment is never income.** It's a TRANSFER bank → card (card-side
   "payment received/credited" SMS and bank-side debit SMS merge into one). Only refunds,
   cashback, rewards or waivers on a card are not bill payments. — `SmsParser.parse`
-- Transfers between own accounts (same ref on debit + credit, own name as payee) are
-  TRANSFERs — neither spending nor income.
+- Transfers between any of the user's own accounts are TRANSFERs — neither spending nor income,
+  regardless of whether the evidence comes from SMS, email, or both. When an alert names the owner
+  as payer/payee, use the saved full name; otherwise pair opposite-side alerts using shared payment
+  references or a close-timing match when references are absent, on identified own accounts. — `SmsParser.parse`, `MerchantKey.isOwnerName`,
+  `FinVaultRepository.findPartner` / `ownerTransfer`
 - Refunds / reversals reduce spending in the original category; not income.
 
 ## Credit card dues
@@ -64,6 +67,8 @@ under the right section, with the enforcing code location. Update existing lines
 
 ## Safety / data
 - Never store OTP / verification messages; ignore promos, reminders, failed txns.
+- Database upgrades must preserve ledger and alert data across installed app versions; never resolve a version mismatch by clearing user data. — `FinVaultDatabase` migrations
+- A fresh debug emulator gets clearly labeled sample transactions and a holding once, only when its ledger and review queue are empty; release builds and real data are untouched. — `EmulatorDemoData.seedIfEmpty`
 
 ## When you change detection rules
 - Bump `SMS_MAPPING_VERSION` in `FinanceViewModel` so existing auto-added SMS are re-posted
@@ -174,7 +179,8 @@ under the right section, with the enforcing code location. Update existing lines
 ## Email + SMS: one payment, salary, Trash
 - **An SMS and an email with the same id are one transaction**, whichever id type each quotes: UPI ref / UTR / RRN, order id, payment id, invoice / booking / receipt / auth code. Every id in a message is collected; one shared id (same amount + account) merges them, however late the second arrives. After each Gmail run duplicates are removed. — `SmsParser.extractReference` / `referencesOverlap`, `SameMovement.matches`, `FinVaultRepository.removeEmailDuplicates`, `GmailSync.syncRecent`
 - **Salary can arrive only as an email** (employer / payroll, no account number, e.g. "Net pay ₹X credited", payslip). It is detected as Salary income; on a payslip the net pay is used, not gross. Reminders and "will be credited" are ignored. — `SmsParser.parseSalaryNotice`
-- **The user's full name is entered by the user** (no hard-coded name): asked once on first use and always editable from the person icon at the top right (dot while unset). Payments to / from that name are TRANSFERs, not spending / income; saving it re-checks auto-added alerts. Stored on the phone only. — `OwnerNameDialog`, `FinVaultRepository.setOwnerName` / `ownerName()`, `App.kt` (`editingName`)
+- **The user's full name is entered by the user** (no hard-coded name): asked once on first use and always editable from the person icon at the top right (dot while unset). Payments to / from that name are TRANSFERs, not spending / income, across any combination of SMS and email alerts; saving it re-checks auto-added alerts. Stored on the phone only. — `OwnerNameDialog`, `FinVaultRepository.setOwnerName` / `ownerName()`, `App.kt` (`editingName`), `MerchantKey.isOwnerName`
+- Bank name variants include surname-first, truncated names, and first/last initials (e.g. “A VERMA”); SMS/email matching treats sender-derived IDs for the same bank and masked account as one account. — `MerchantKey.isOwnerName`, `SameMovement.sameAccount`, `FinVaultRepository.findPartner`
 - **A monthly credit from an organisation is salary even if no message says so** (payer like "… Technologies Pvt Ltd", 2+ credits 24-40 days apart, similar amounts; not banks, interest, refunds, brokers, rent or individuals). The payer name is read from "NEFT/IMPS … from NAME" credits. Done on the phone from the name and pattern; no internet lookup. Only credits still in "Other income" move, so a category the user set is kept. — `SalaryDetector`, `FinVaultRepository.detectRecurringSalary`, `SmsParser.merchantPatterns`
 - **Email is never re-downloaded.** Each mail read is remembered (`mail_seen`, with the parser version) and skipped on later syncs, so only new mail is fetched; the search skips Promotions / Social and needs a money word; a resumed or restarted scan costs only the list call. A full re-read happens only when `SYNC_VERSION` / `PARSER_VERSION` is bumped for a parser change. A Trash catch-up runs once, alone. — `GmailSync.process`, `MailSeenDao`, migration 10→11
 - **Gmail search covers Inbox, archive and Trash** (not Spam). The API needs `includeSpamTrash=true` for Trash; bumping `SYNC_VERSION` re-checks the whole history once. — `GmailSync.listPage`, `SYNC_VERSION`

@@ -46,6 +46,16 @@ object MerchantKey {
         val full = words.joinToString("")
         if (key == full || key == words.reversed().joinToString("")) return true
         if (words.size == 1) return key == first
+        val printed = name.lowercase().split(Regex("[^a-z]+")).filter { it.isNotBlank() }
+        if (printed.size >= 2) {
+            val printedFirst = printed.first()
+            val printedLast = printed.last()
+            val direct = (first.startsWith(printedFirst) || printedFirst == first.take(1)) &&
+                    (last.startsWith(printedLast) || printedLast == last.take(1))
+            val reversed = (first.startsWith(printedLast) || printedLast == first.take(1)) &&
+                    (last.startsWith(printedFirst) || printedFirst == last.take(1))
+            if (direct || reversed) return true
+        }
         // First name + all or part of the surname ("ashutoshv", "ashutoshverm"), or surname + first name.
         if (key.startsWith(first) && key.length > first.length && last.startsWith(key.removePrefix(first))) return true
         if (key.startsWith(last) && key.length > last.length && first.startsWith(key.removePrefix(last))) return true
