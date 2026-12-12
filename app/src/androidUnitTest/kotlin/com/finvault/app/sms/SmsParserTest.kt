@@ -448,6 +448,8 @@ class SalaryDetectorTest {
     private val day = 86_400_000L
     private fun credit(id: String, payer: String, rupees: Long, dayNo: Long) =
         SalaryDetector.Credit(id, payer, rupees * 100, 1_767_571_200_000L + dayNo * day)
+    private fun at(year: Int, month: Int, day: Int) =
+        java.time.LocalDate.of(year, month, day).atTime(12, 0).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
 
     @org.junit.Test fun monthlyCreditFromACompanyIsSalary() {
         val ids = SalaryDetector.salaryCredits(
@@ -472,9 +474,101 @@ class SalaryDetectorTest {
         org.junit.Assert.assertTrue(SalaryDetector.salaryCredits(listOf(credit("1", "From ACME TECHNOLOGIES PVT LTD", 120_000, 0), credit("2", "From ACME TECHNOLOGIES PVT LTD", 120_000, 5))).isEmpty())
     }
 
-    @org.junit.Test fun companyCreditEmailGetsPayerInTitle() {
+    @org.junit.Test fun companyCreditEmailExtractsPayer() {
         val p = SmsParser.parse("Rs 1,20,000.00 credited to A/c XX1234 on 01-12-26 by NEFT from ACME TECHNOLOGIES PVT LTD. Ref No N123456789012")!!
         org.junit.Assert.assertEquals("INCOME", p.suggestedType)
-        org.junit.Assert.assertTrue(p.title, p.title.contains("ACME", ignoreCase = true))
+        org.junit.Assert.assertTrue(p.merchant, p.merchant!!.contains("ACME", ignoreCase = true))
+    }
+
+    @org.junit.Test fun hdfcEmailReferenceDetailsIdentifiesEmployerAsSalary() {
+        val formats = listOf(
+            "Reference Details: NEFT Cr-SCBL0036001-TAVANT TECHNOLOGIES INDIA PRIVATE L-Ashutosh Verma-SCBLH33401214180",
+            "Narration: NEFT/CR/SCBL0036001/TAVANT TECHNOLOGIES INDIA PRIVATE LIMITED/ASHUTOSH VERMA/SCBLH33401214180"
+        )
+        formats.forEach { reference ->
+            val p = SmsParser.parse(
+                "Dear Customer, You have received a credit in your HDFC Bank account. " +
+                    "Details of the transaction: Amount received: INR 83,411.00 " +
+                    "Account: XX2397 Date: 30-NOV-2026 $reference " +
+                    "Available Balance: INR 83,758.83"
+            )!!
+            org.junit.Assert.assertEquals("INCOME", p.suggestedType)
+            org.junit.Assert.assertEquals(FinVaultRepository.SALARY_INCOME, p.suggestedCategoryId)
+            org.junit.Assert.assertTrue(p.merchant, p.merchant!!.contains("TAVANT", ignoreCase = true))
+            val existingOtherIncome = SalaryDetector.Credit(
+                id = "hdfc-email",
+                title = "From ${p.merchant}",
+                amountMinor = p.amountMinor,
+                occurredAt = at(2026, 11, 30),
+                organizationHint = p.merchant,
+                salaryEvidence = p.suggestedCategoryId == FinVaultRepository.SALARY_INCOME
+            )
+            org.junit.Assert.assertEquals(setOf("hdfc-email"), SalaryDetector.salaryCredits(listOf(existingOtherIncome)))
+        }
+    }
+
+    @org.junit.Test fun fillsOnlyEnclosedCompanySalaryGapsUsingLatestPriorPay() {
+        val credits = listOf(
+            SalaryDetector.Credit("mar", "Salary", 120_000_00, at(2026, 3, 30), organizationDomain = "acme.example.com", salaryEvidence = true),
+            SalaryDetector.Credit("apr", "Salary", 123_000_00, at(2026, 4, 30), organizationDomain = "acme.example.com", salaryEvidence = true),
+            SalaryDetector.Credit("jul", "Salary", 123_000_00, at(2026, 7, 30), organizationDomain = "acme.example.com", salaryEvidence = true)
+        )
+
+        val gaps = SalaryDetector.missingMonthlyCredits(credits)
+
+        org.junit.Assert.assertEquals(listOf(5, 6), gaps.map { it.month })
+        org.junit.Assert.assertTrue(gaps.all { it.year == 2026 })
+        org.junit.Assert.assertTrue(gaps.all { it.amountMinor == 123_000_00L })
+        org.junit.Assert.assertTrue(gaps.all { it.previousAt == at(2026, 4, 30) })
+    }
+
+    @org.junit.Test fun employerDomainClassifiesOtherIncomeAsSalaryAndFillsGaps() {
+        val credits = listOf(
+            SalaryDetector.Credit("mar", "Other income", 120_000_00, at(2026, 3, 30), organizationDomain = "acme.com"),
+            SalaryDetector.Credit("apr", "Other income", 123_000_00, at(2026, 4, 30), organizationDomain = "acme.com"),
+            SalaryDetector.Credit("jul", "Other income", 123_000_00, at(2026, 7, 30), organizationDomain = "acme.com")
+        )
+
+        org.junit.Assert.assertEquals(setOf("mar", "apr", "jul"), SalaryDetector.salaryCredits(credits))
+        val gaps = SalaryDetector.missingMonthlyCredits(credits)
+        org.junit.Assert.assertEquals(listOf(5, 6), gaps.map { it.month })
+        org.junit.Assert.assertTrue(gaps.all { it.amountMinor == 123_000_00L })
+    }
+
+    @org.junit.Test fun salaryFromPersonalEmailDomainDoesNotCreateCompanyGaps() {
+        val credits = listOf(
+            SalaryDetector.Credit("apr", "Other income", 100_000_00, at(2026, 4, 30), organizationDomain = "gmail.com"),
+            SalaryDetector.Credit("jul", "Other income", 100_000_00, at(2026, 7, 30), organizationDomain = "gmail.com")
+        )
+
+        org.junit.Assert.assertTrue(SalaryDetector.missingMonthlyCredits(credits).isEmpty())
+    }
+
+    @org.junit.Test fun existingEstimateOccupiesItsMonthButNeverBecomesEvidence() {
+        val credits = listOf(
+            SalaryDetector.Credit("mar", "Salary", 120_000_00, at(2026, 3, 30), organizationDomain = "acme.com", salaryEvidence = true),
+            SalaryDetector.Credit("apr", "Salary", 123_000_00, at(2026, 4, 30), organizationDomain = "acme.com", salaryEvidence = true),
+            SalaryDetector.Credit(
+                "may-estimate", "Estimated salary · Acme", 123_000_00, at(2026, 5, 30),
+                organizationKeyOverride = "org:acme", organizationNameOverride = "Acme", estimated = true
+            ),
+            SalaryDetector.Credit("jul", "Salary", 123_000_00, at(2026, 7, 30), organizationDomain = "acme.com", salaryEvidence = true)
+        )
+
+        val gaps = SalaryDetector.missingMonthlyCredits(credits)
+
+        org.junit.Assert.assertEquals(listOf(6), gaps.map { it.month })
+    }
+
+    @org.junit.Test fun companyIdentityMatchesBankPayerAndEmployerEmailDomain() {
+        val credits = listOf(
+            SalaryDetector.Credit("mar", "From ACME TECHNOLOGIES PVT LTD", 120_000_00, at(2026, 3, 30)),
+            SalaryDetector.Credit("apr", "From ACME TECHNOLOGIES PVT LTD", 123_000_00, at(2026, 4, 30)),
+            SalaryDetector.Credit("jul", "Salary", 123_000_00, at(2026, 7, 30), organizationDomain = "acme.com", salaryEvidence = true)
+        )
+
+        val gaps = SalaryDetector.missingMonthlyCredits(credits)
+
+        org.junit.Assert.assertEquals(listOf(5, 6), gaps.map { it.month })
     }
 }

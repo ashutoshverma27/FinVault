@@ -1,9 +1,14 @@
 package com.finvault.app.data.repository
 
 import com.finvault.app.data.local.withTransaction
+import com.finvault.app.platform.atTimeMillis
+import com.finvault.app.platform.monthName
 import com.finvault.app.platform.minusDays
+import com.finvault.app.platform.plusMonths
 import com.finvault.app.platform.startOfDayMillis
+import com.finvault.app.platform.systemZone
 import com.finvault.app.platform.toLocalDate
+import com.finvault.app.platform.toLocalDateTime
 import com.finvault.app.data.local.*
 import com.finvault.app.domain.ledger.TransactionCommand
 import com.finvault.app.sms.MerchantKey
@@ -15,6 +20,7 @@ import com.finvault.app.sms.SmsTransactionMapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 class FinVaultRepository(private val database: FinVaultDatabase) {
@@ -66,6 +72,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         private const val AUTO_POST_MIN_CONFIDENCE = 70
         private const val SAME_PAYMENT_WINDOW = 7 * 24 * 60 * 60_000L
         private const val REFUND_LOOKBACK = 60L * 24 * 60 * 60_000L
+        private const val ESTIMATED_SALARY_NOTE_PREFIX = "Estimated salary gap:"
+        private val salaryDetectionMutex = Mutex()
     }
 
     fun observeBalances(): Flow<List<AccountBalance>> =
@@ -827,27 +835,81 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         posted
     }
 
-    /**
-     * Credits that arrive monthly from an organisation are salary, whatever the message said.
-     * Only moves credits still in the default "Other income" category, so a category the user
-     * chose is never overwritten. Returns how many were moved.
-     */
+    /** Classifies recurring organization pay and fills only confirmed missing months. */
     suspend fun detectRecurringSalary(): Int = withContext(Dispatchers.IO) {
-        val dao = database.transactionDao()
-        val credits = dao.getIncomeInCategory(OTHER_INCOME)
-            .map { SalaryDetector.Credit(it.id, it.title, it.amountMinor, it.occurredAt) }
-        val ids = SalaryDetector.salaryCredits(credits)
-        if (ids.isEmpty()) return@withContext 0
-        var moved = 0
-        database.withTransaction {
-            dao.getIncomeInCategory(OTHER_INCOME).filter { it.id in ids }.forEach {
-                if (moveCategory(it, SALARY_INCOME)) {
-                    dao.updateTitle(it.id, "Salary")
-                    moved++
+        salaryDetectionMutex.lock()
+        try {
+            val dao = database.transactionDao()
+            suspend fun incomeCredits(): List<Pair<FinancialTransactionEntity, SalaryDetector.Credit>> {
+                val incomes = (dao.getIncomeInCategory(OTHER_INCOME) + dao.getIncomeInCategory(SALARY_INCOME))
+                    .distinctBy { it.id }
+                return incomes.map { transaction ->
+                    val observation = transaction.sourceObservationId?.let { database.smsObservationDao().getById(it) }
+                    val plainBody = observation?.let { com.finvault.app.platform.Platform.hooks.decryptSms(it.body) }
+                    val parsed = plainBody?.let { runCatching { SmsParser.parse(it) }.getOrNull() }
+                    val sender = observation?.sender
+                    val domain = sender?.takeIf {
+                        it.startsWith("EMAIL:") && SmsTransactionMapper.knownBank(it) == null
+                    }?.removePrefix("EMAIL:")
+                    transaction to SalaryDetector.Credit(
+                        id = transaction.id,
+                        title = transaction.title,
+                        amountMinor = transaction.amountMinor,
+                        occurredAt = transaction.occurredAt,
+                        organizationHint = parsed?.merchant,
+                        organizationDomain = domain,
+                        organizationKeyOverride = Regex("""\[org=([^;]+);""").find(transaction.note)?.groupValues?.get(1),
+                        organizationNameOverride = Regex("""; name=(.*?)\]""").find(transaction.note)?.groupValues?.get(1),
+                        salaryEvidence = transaction.categoryAccountId == SALARY_INCOME ||
+                                parsed?.suggestedCategoryId == SALARY_INCOME,
+                        estimated = transaction.note.startsWith(ESTIMATED_SALARY_NOTE_PREFIX)
+                    )
                 }
             }
+
+            var moved = 0
+            val initial = incomeCredits()
+            val salaryIds = SalaryDetector.salaryCredits(initial.map { it.second })
+            database.withTransaction {
+                initial.filter { (transaction, _) ->
+                    transaction.categoryAccountId == OTHER_INCOME && transaction.id in salaryIds
+                }.forEach { (transaction, _) ->
+                    if (moveCategory(transaction, SALARY_INCOME)) {
+                        moved++
+                    }
+                }
+            }
+
+            val gaps = SalaryDetector.missingMonthlyCredits(incomeCredits().map { it.second })
+            val zone = systemZone
+            var filled = 0
+            gaps.forEach { gap ->
+                val previous = gap.previousAt.toLocalDateTime(zone)
+                val firstOfMonth = com.finvault.app.platform.localDateOf(gap.year, gap.month, 1)
+                val lastDay = firstOfMonth.plusMonths(1).minusDays(1).day
+                val payDate = com.finvault.app.platform.localDateOf(
+                    gap.year, gap.month, minOf(previous.date.day, lastDay)
+                )
+                val previousMonth = previous.date.month.ordinal + 1
+                val monthLabel = "${monthName(gap.month)} ${gap.year}"
+                val previousMonthLabel = "${monthName(previousMonth)} ${previous.date.year}"
+                record(
+                    TransactionCommand(
+                        title = "Estimated salary · ${gap.organizationName}",
+                        amountMinor = gap.amountMinor,
+                        type = TransactionCommand.Type.INCOME,
+                        toAccountId = BANK,
+                        categoryAccountId = SALARY_INCOME,
+                        note = "$ESTIMATED_SALARY_NOTE_PREFIX $monthLabel, based on $previousMonthLabel company pay. No salary email or SMS was found for this month. [org=${gap.organizationKey}; name=${gap.organizationName}]",
+                        occurredAt = payDate.atTimeMillis(previous.hour, previous.minute, zone)
+                    )
+                )
+                filled++
+            }
+            moved + filled
+        } finally {
+            salaryDetectionMutex.unlock()
         }
-        moved
     }
 
     /**

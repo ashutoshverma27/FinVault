@@ -450,7 +450,9 @@ object SmsParser {
         val isAtm = isDebit && atmPattern.containsMatchIn(message)
         val isInvestment = isDebit && investmentPattern.containsMatchIn(message)
         val isSelfTransfer = selfTransferPattern.containsMatchIn(message)
-        val isSalary = isCredit && salaryPattern.containsMatchIn(message)
+        val isSalary = isCredit && (
+                salaryPattern.containsMatchIn(message) || SalaryDetector.looksLikeOrganisation(merchant.orEmpty())
+        )
 
         val type: String
         val accountId: String
@@ -575,6 +577,7 @@ object SmsParser {
             accountHint = ownMatch?.let { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() } },
             suggestedCategoryId = FinVaultRepository.SALARY_INCOME,
             suggestedAccountId = FinVaultRepository.BANK,
+            merchant = extractMerchant(message),
             referenceId = extractReference(message),
             transactionDate = extractDate(message)
         )
@@ -629,6 +632,7 @@ object SmsParser {
     private fun toMinor(text: String): Long? = parseMinorUnits(text.replace(",", "").trimEnd('.'))
 
     internal fun extractMerchant(message: String): String? {
+        extractReferenceDetailsPayer(message)?.let { return it }
         for (pattern in merchantPatterns) {
             for (match in pattern.findAll(message)) {
                 val cleaned = cleanMerchant(match.groupValues[1]) ?: continue
@@ -636,6 +640,18 @@ object SmsParser {
             }
         }
         return null
+    }
+
+    /** Extract company payer fields from bank narrations regardless of hyphen or slash separators. */
+    private fun extractReferenceDetailsPayer(message: String): String? {
+        val label = Regex(
+            """(?i)\b(?:reference|ref)\s+(?:details?|particulars?)\s*[:=-]\s*|\b(?:narration|remarks?)\s*[:=-]\s*"""
+        ).find(message) ?: return null
+        val rest = message.substring(label.range.last + 1)
+        val narration = rest.substringBefore(Regex("(?i)\\b(?:available|avl\\.?|ledger)\\s+bal(?:ance)?\\b").find(rest)?.value ?: "\u0000")
+        val fields = narration.split(Regex("[-/|]+"))
+            .mapNotNull { cleanMerchant(it) }
+        return fields.firstOrNull(SalaryDetector::looksLikeOrganisation)
     }
 
     private fun cleanMerchant(raw: String): String? {
