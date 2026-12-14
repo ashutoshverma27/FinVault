@@ -62,7 +62,7 @@ object GmailSync {
      * Bump when the parser or the query changes in a way that should re-read mail already seen.
      * Mail read at an older version is downloaded once more; mail at this version never is.
      */
-    private const val PARSER_VERSION = 6
+    private const val PARSER_VERSION = 7
 
     val request: AuthorizationRequest =
         AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(SCOPE))).build()

@@ -192,3 +192,4 @@ under the right section, with the enforcing code location. Update existing lines
   `MailNotificationListener`. Manual accounts/cards from v1 still work and use the same IDs. Play Console data-safety and
   SMS-permission declarations must be updated before shipping. — `Features.kt`, `androidMain/AndroidManifest.xml`
 - SMS/email must not be re-processed again and again, and insights must fill newest year first (current year, then last year, …): one auto-post pass at a time, years descending (`FinVaultRepository.autoPostPendingSms`); the destructive remap reset runs once and re-posting resumes after an interruption (`FinanceViewModel` init, `KEY_SMS_REMAP_RESET`).
+- Email read with an older parser must be re-read once when the parser changes, so new rules apply to old mail (`GmailSync.PARSER_VERSION`; bump it whenever `SmsParser`/`EmailText` change). Stored email alerts get the new posting rules through the mapping remap.
