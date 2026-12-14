@@ -68,6 +68,11 @@ kotlin {
         androidUnitTest.dependencies {
             implementation("junit:junit:4.13.2")
         }
+        androidInstrumentedTest.dependencies {
+            implementation("androidx.test.ext:junit:1.3.0")
+            implementation("androidx.test:runner:1.7.0")
+            implementation("androidx.test:core:1.7.0")
+        }
     }
 }
 
@@ -96,6 +101,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {

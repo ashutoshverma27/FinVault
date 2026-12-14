@@ -135,14 +135,14 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
                 val partner = findPartner(posting)
                 val ownerTransfer = if (partner == null) ownerTransfer(posting) else null
+                val waitingId = if (partner == null && ownerTransfer == null) completeWaitingByReference(posting) else null
                 when {
                     partner != null -> mergeWithPartner(posting, partner, item.id)
                     ownerTransfer != null ->
-                        if (completeWaitingTransfer(ownerTransfer, posting)) {
-                            database.smsObservationDao().updateStatus(item.id, "MERGED")
-                        } else {
-                            recordInternal(ownerTransfer, item.id, "AUTO_POSTED")
-                        }
+                        completeWaitingTransfer(ownerTransfer, posting)?.let { waiting ->
+                            database.smsObservationDao().markMerged(item.id, waiting)
+                        } ?: recordInternal(ownerTransfer, item.id, "AUTO_POSTED")
+                    waitingId != null -> database.smsObservationDao().markMerged(item.id, waitingId)
                     else -> recordInternal(posting.command, item.id, "AUTO_POSTED")
                 }
             }
@@ -764,6 +764,10 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             smsId,
             "AUTO_POSTED"
         )
+        // Keep the partner alert as evidence of the merged transfer.
+        partnerSmsId?.let { evidenceId ->
+            database.transactionDao().getTransactionIdForSms(smsId)?.let { database.smsObservationDao().markMerged(evidenceId, it) }
+        }
     }
 
     /** Money sent to / received from the user's own name is a transfer, not spending or income. */
@@ -792,7 +796,11 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      * "My other accounts", fill in the real account instead of adding a second
      * transfer. Matched on reference, or same amount within 30 minutes.
      */
-    private suspend fun completeWaitingTransfer(transfer: TransactionCommand, posting: SmsPosting): Boolean {
+    private suspend fun completeWaitingTransfer(
+        transfer: TransactionCommand,
+        posting: SmsPosting,
+        referenceOnly: Boolean = false
+    ): String? {
         val sending = transfer.toAccountId == OTHER_OWN
         val own = if (sending) transfer.fromAccountId!! else transfer.toAccountId!!
         val window = if (posting.referenceId != null) REFERENCE_WINDOW else SELF_TRANSFER_WINDOW
@@ -805,9 +813,9 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             when (referencesMatch(posting.referenceId, referenceOf(candidate))) {
                 true -> true
                 false -> false
-                null -> kotlin.math.abs(candidate.occurredAt - transfer.occurredAt) <= SELF_TRANSFER_WINDOW
+                null -> !referenceOnly && kotlin.math.abs(candidate.occurredAt - transfer.occurredAt) <= SELF_TRANSFER_WINDOW
             }
-        } ?: return false
+        } ?: return null
 
         database.ledgerDao().moveLine(waiting.id, OTHER_OWN, own)
         if (sending) {
@@ -815,7 +823,29 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         } else {
             database.transactionDao().updateTransferAccounts(waiting.id, waiting.fromAccountId!!, own)
         }
-        return true
+        return waiting.id
+    }
+
+    /**
+     * An alert with no payee name (e.g. "credited ... from VPA x@axl (UPI 123)") that quotes the exact
+     * reference of a transfer already waiting for its other bank is the other half of that transfer.
+     * Reference only: amount and time alone never turn an ordinary credit or debit into a transfer.
+     */
+    private suspend fun completeWaitingByReference(posting: SmsPosting): String? {
+        val command = posting.command
+        if (posting.referenceId == null || !isOwnAsset(posting.ownAccountId)) return null
+        val transfer = when (command.type) {
+            TransactionCommand.Type.INCOME -> command.copy(
+                type = TransactionCommand.Type.TRANSFER, title = "Self transfer",
+                fromAccountId = OTHER_OWN, categoryAccountId = null
+            )
+            TransactionCommand.Type.EXPENSE -> command.copy(
+                type = TransactionCommand.Type.TRANSFER, title = "Self transfer",
+                toAccountId = OTHER_OWN, categoryAccountId = null
+            )
+            else -> return null
+        }
+        return completeWaitingTransfer(transfer, posting, referenceOnly = true)
     }
 
     private suspend fun learnSelf(key: String, accountId: String) {
