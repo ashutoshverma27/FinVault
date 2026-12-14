@@ -127,7 +127,11 @@ class FinanceViewModel : ViewModel() {
                 // self-transfer pairing (incl. UPI / IMPS reference matching),
                 // duplicate alerts and refunds. Then move "General" SMS expenses
                 // that now have a recognisable merchant.
-                repository.remapAutoPostedSms()
+                if (prefs.getInt(KEY_SMS_REMAP_RESET, 1) < SMS_MAPPING_VERSION) {
+                    repository.resetAutoPostedSms()
+                    prefs.putInt(KEY_SMS_REMAP_RESET, SMS_MAPPING_VERSION)
+                }
+                repository.autoPostPendingSms()
                 repository.recategorizeGeneralSmsExpenses()
                 repository.removeEmailDuplicates()
                 repository.mergeDuplicateAccounts()
@@ -358,6 +362,7 @@ class FinanceViewModel : ViewModel() {
 
     private companion object {
         const val KEY_SMS_MAPPING_VERSION = "sms_mapping_version"
+        const val KEY_SMS_REMAP_RESET = "sms_remap_reset_version"
         const val SMS_MAPPING_VERSION = 16
     }
 }

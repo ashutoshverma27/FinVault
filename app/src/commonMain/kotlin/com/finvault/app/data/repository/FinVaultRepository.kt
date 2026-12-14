@@ -74,6 +74,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         private const val REFUND_LOOKBACK = 60L * 24 * 60 * 60_000L
         private const val ESTIMATED_SALARY_NOTE_PREFIX = "Estimated salary gap:"
         private val salaryDetectionMutex = Mutex()
+        private val autoPostMutex = Mutex()
+        @kotlin.concurrent.Volatile private var autoPostAgain = false
     }
 
     fun observeBalances(): Flow<List<AccountBalance>> =
@@ -860,9 +862,28 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
     /** Auto-adds every SMS still waiting in the review queue, oldest first so transfer pairs match. */
     suspend fun autoPostPendingSms(): Int = withContext(Dispatchers.IO) {
-        val posted = database.smsObservationDao().getAllPendingOldestFirst().count { autoPostSms(it) }
-        detectRecurringSalary()
-        posted
+        // One pass at a time: callers that arrive meanwhile only ask the running pass to go round again.
+        if (!autoPostMutex.tryLock()) {
+            autoPostAgain = true
+            return@withContext 0
+        }
+        try {
+            var posted = 0
+            do {
+                autoPostAgain = false
+                val zone = systemZone
+                // Newest year first so current-year spends show up before older history; oldest first inside a year so transfer pairs match.
+                val byYear = database.smsObservationDao().getAllPendingOldestFirst()
+                    .groupBy { it.receivedAt.toLocalDate(zone).year }
+                byYear.keys.sortedDescending().forEach { year ->
+                    posted += byYear.getValue(year).count { autoPostSms(it) }
+                }
+            } while (autoPostAgain)
+            detectRecurringSalary()
+            posted
+        } finally {
+            autoPostMutex.unlock()
+        }
     }
 
     /** Classifies recurring organization pay and fills only confirmed missing months. */
@@ -947,6 +968,12 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      * mapping: per-bank accounts, self-transfer pairing and card bill merging.
      */
     suspend fun remapAutoPostedSms(): Int = withContext(Dispatchers.IO) {
+        resetAutoPostedSms()
+        autoPostPendingSms()
+    }
+
+    /** Clears every auto-added SMS back to the review queue. Done once; re-posting can then resume after an interruption. */
+    suspend fun resetAutoPostedSms() = withContext(Dispatchers.IO) {
         val dao = database.smsObservationDao()
         database.withTransaction {
             dao.deleteAutoPostedLines()
@@ -956,7 +983,6 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         }
         // Refresh suggestions with the current parser (e.g. refunds that used to be manual-only).
         SmsRules.reclassifyPending(database)
-        autoPostPendingSms()
     }
 
     /**
