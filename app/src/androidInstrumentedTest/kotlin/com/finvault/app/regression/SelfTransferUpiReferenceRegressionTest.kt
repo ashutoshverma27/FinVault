@@ -161,4 +161,28 @@ class SelfTransferUpiReferenceRegressionTest {
         assertEquals("Expense", 1, long("SELECT COUNT(*) FROM financial_transactions WHERE type = 'EXPENSE'"))
         assertEquals("Income", 1, long("SELECT COUNT(*) FROM financial_transactions WHERE type = 'INCOME'"))
     }
+
+    /** Data created by the old code (waiting transfer + separate income) is repaired by the one-time re-post. */
+    @Test fun existingSplitPair_isRepairedByRepost() = runBlocking {
+        val debit = SmsIngestion.buildObservation("AX-AXISBK", axisDebit, debitAt)!!
+        val credit = SmsIngestion.buildObservation("AD-HDFCBK", hdfcCredit, creditAt)!!
+        db.smsObservationDao().insert(debit)
+        db.smsObservationDao().insert(credit)
+        db.accountDao().insertAccounts(listOf(
+            com.finvault.app.data.local.AccountEntity("bank_axis_3911", "Axis ••3911", "ASSET", ownership = "POSSIBLE"),
+            com.finvault.app.data.local.AccountEntity("bank_hdfc_2397", "HDFC ••2397", "ASSET", ownership = "POSSIBLE")
+        ))
+        val type = com.finvault.app.domain.ledger.TransactionCommand.Type.entries.associateBy { it.name }
+        repo.recordFromSms(com.finvault.app.domain.ledger.TransactionCommand(
+            "Self transfer", 450_000, type.getValue("TRANSFER"), "bank_axis_3911", FinVaultRepository.OTHER_OWN, occurredAt = debitAt), debit.id)
+        repo.recordFromSms(com.finvault.app.domain.ledger.TransactionCommand(
+            "Money received", 450_000, type.getValue("INCOME"), null, "bank_hdfc_2397", FinVaultRepository.OTHER_INCOME, occurredAt = creditAt), credit.id)
+        db.smsObservationDao().updateStatus(debit.id, "AUTO_POSTED")
+        db.smsObservationDao().updateStatus(credit.id, "AUTO_POSTED")
+        assertEquals("legacy state has 2 activities", 2, long("SELECT COUNT(*) FROM financial_transactions"))
+
+        repo.remapAutoPostedSms()
+
+        assertOneSelfTransfer()
+    }
 }
