@@ -215,14 +215,19 @@ abstract class FinVaultDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): FinVaultDatabase =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    FinVaultDatabase::class.java,
-                    "finvault.db"
-                )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
-                    .build()
-                    .also { instance = it }
+                instance ?: run {
+                    DebugSchemaReconciler.prepare(context.applicationContext, "finvault.db") { ref ->
+                        Room.databaseBuilder(context.applicationContext, FinVaultDatabase::class.java, ref.name).build()
+                            .apply { openHelper.writableDatabase; close() }
+                    }
+                    Room.databaseBuilder(
+                        context.applicationContext,
+                        FinVaultDatabase::class.java,
+                        "finvault.db"
+                    )
+                        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                        .build()
+                }.also { instance = it }
             }
     }
 }
