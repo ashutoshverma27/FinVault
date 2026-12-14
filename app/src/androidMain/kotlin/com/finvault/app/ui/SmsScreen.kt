@@ -356,6 +356,8 @@ private fun SourcesCard(
             subtitle = when {
                 !email.connected -> "Reads bank and card alert emails (read-only)"
                 email.needsReconnect -> "Access expired. Reconnect Gmail."
+                email.lastError != null && email.inProgress ->
+                    "${email.lastError} · retrying (${email.lastScanned} checked · ${email.lastDetected} found)"
                 email.inProgress -> "Scanning… ${email.lastScanned} checked · ${email.lastDetected} found"
                 email.lastError != null -> email.lastError
                 email.lastRunMillis == 0L -> "First sync pending"
@@ -364,7 +366,7 @@ private fun SourcesCard(
             connected = email.connected && !email.needsReconnect,
             live = mailListener,
             running = email.inProgress,
-            error = email.lastError != null && !email.inProgress,
+            error = email.lastError != null,
             action = when {
                 !email.connected || email.needsReconnect -> "Connect" to connectGmail
                 !mailListener -> "Go live" to openListenerSettings

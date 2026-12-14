@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
             SmsImportScheduler.startOrResume(this)
         }
         com.finvault.app.email.GmailSyncWorker.syncRecent(this)
+        if (com.finvault.app.email.GmailSync.needsFullSync(this)) com.finvault.app.email.GmailSyncWorker.syncNow(this)
     }
 }
 

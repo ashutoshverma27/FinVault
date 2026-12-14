@@ -99,8 +99,18 @@ object GmailSync {
             lastDetected = p.getInt(KEY_LAST_DETECTED, 0),
             totalScanned = p.getLong(KEY_TOTAL_SCANNED, 0L),
             lastError = p.getString(KEY_LAST_ERROR, null),
-            inProgress = p.getString(KEY_BACKLOG_QUERY, null) != null
+            inProgress = needsFullSync(context)
         )
+    }
+
+    /** A full scan is under way or still owed (never run, or the parser / query changed). */
+    fun needsFullSync(context: Context): Boolean {
+        val p = prefs(context)
+        return p.getBoolean(KEY_CONNECTED, false) && !p.getBoolean(KEY_NEEDS_RECONNECT, false) && (
+            p.getString(KEY_BACKLOG_QUERY, null) != null ||
+                p.getInt(KEY_SYNC_VERSION, 1) < SYNC_VERSION ||
+                p.getLong(KEY_LAST_SYNC, 0L) == 0L
+            )
     }
 
     fun prefsName() = PREFS
@@ -172,29 +182,36 @@ object GmailSync {
         }
     }
 
-    private suspend fun process(token: String, ids: List<String>, database: FinVaultDatabase): Pair<Int, Int> {
+    private suspend fun process(
+        token: String, ids: List<String>, database: FinVaultDatabase,
+        onProgress: (checked: Int, detected: Int) -> Unit = { _, _ -> }
+    ): Pair<Int, Int> {
         // Only download mail not already read at this parser version: the list call is cheap, fetching is not.
         val seenDao = database.mailSeenDao()
         val alreadySeen = ids.chunked(500).flatMap { seenDao.seen(it, PARSER_VERSION) }.toSet()
         val fresh = ids.filter { it !in alreadySeen }
-        val mails = coroutineScope {
-            fresh.chunked(PARALLEL_FETCHES).flatMap { chunk ->
-                chunk.map { id -> async { runCatching { getMessage(token, id) }.getOrNull() } }.awaitAll()
-            }.filterNotNull()
-        }
+        var checked = ids.size - fresh.size
         var detected = 0
         var stored = 0
+        onProgress(checked, 0)
         val repository = FinVaultRepository(database)
-        mails.forEach { message ->
-            val observation = SmsIngestion.buildObservation(
-                sender = message.sender, body = message.text, receivedAt = message.receivedAt
-            )
-            repository.captureStatement(message.sender, message.text, message.receivedAt, isTransaction = observation != null)
-            if (observation == null) return@forEach
-            detected++
-            if (SmsIngestion.insertIfNew(database, observation, message.text)) stored++
+        fresh.chunked(PARALLEL_FETCHES).forEach { chunk ->
+            val mails = coroutineScope {
+                chunk.map { id -> async { runCatching { getMessage(token, id) }.getOrNull() } }.awaitAll()
+            }.filterNotNull()
+            mails.forEach { message ->
+                val observation = SmsIngestion.buildObservation(
+                    sender = message.sender, body = message.text, receivedAt = message.receivedAt
+                )
+                repository.captureStatement(message.sender, message.text, message.receivedAt, isTransaction = observation != null)
+                if (observation == null) return@forEach
+                detected++
+                if (SmsIngestion.insertIfNew(database, observation, message.text)) stored++
+            }
+            seenDao.markSeen(mails.map { com.finvault.app.data.local.MailSeenEntity(it.id, PARSER_VERSION) })
+            checked += chunk.size
+            onProgress(checked, detected)
         }
-        seenDao.markSeen(mails.map { com.finvault.app.data.local.MailSeenEntity(it.id, PARSER_VERSION) })
         return detected to stored
     }
 
@@ -245,15 +262,20 @@ object GmailSync {
                 throw e
             }
 
-            val (detected, newlyStored) = process(token, page.ids, database)
+            val baseScanned = p.getInt(KEY_LAST_SCANNED, 0)
+            val baseDetected = p.getInt(KEY_LAST_DETECTED, 0)
+            val (detected, newlyStored) = process(token, page.ids, database) { checked, found ->
+                p.edit().putInt(KEY_LAST_SCANNED, baseScanned + checked).putInt(KEY_LAST_DETECTED, baseDetected + found)
+                    .putLong(KEY_LAST_RUN, System.currentTimeMillis()).apply()
+            }
             stored += newlyStored
             if (newlyStored > 0) FinVaultRepository(database).autoPostPendingSms()
 
             pageToken = page.nextPageToken
             p.edit()
                 .putString(KEY_PAGE_TOKEN, pageToken)
-                .putInt(KEY_LAST_SCANNED, p.getInt(KEY_LAST_SCANNED, 0) + page.ids.size)
-                .putInt(KEY_LAST_DETECTED, p.getInt(KEY_LAST_DETECTED, 0) + detected)
+                .putInt(KEY_LAST_SCANNED, baseScanned + page.ids.size)
+                .putInt(KEY_LAST_DETECTED, baseDetected + detected)
                 .putLong(KEY_TOTAL_SCANNED, p.getLong(KEY_TOTAL_SCANNED, 0L) + page.ids.size)
                 .putLong(KEY_LAST_RUN, System.currentTimeMillis())
                 .putBoolean(KEY_NEEDS_RECONNECT, false)
