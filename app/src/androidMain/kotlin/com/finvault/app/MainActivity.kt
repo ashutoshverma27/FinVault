@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         if (!Features.AUTO_IMPORT) return
+        // One history: a rescan of either source rescans both.
+        com.finvault.app.sms.ScanCoordinator.alignVersions(this)
         // Catch up on any SMS that arrived while the live receiver couldn't run.
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) ==
             PackageManager.PERMISSION_GRANTED
@@ -71,6 +73,7 @@ private fun Inbox(
 ) {
     val emailStatus by emailViewModel.status.collectAsStateWithLifecycle()
     val emails by emailViewModel.emails.collectAsStateWithLifecycle()
+    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val pendingSms by viewModel.pendingSms.collectAsStateWithLifecycle()
     val pendingSmsCount by viewModel.pendingSmsCount.collectAsStateWithLifecycle()
     val autoPostedSms by viewModel.autoPostedSms.collectAsStateWithLifecycle()
@@ -114,7 +117,7 @@ private fun Inbox(
             notify("Gmail connected. Looking for transaction emails…")
         },
         onSyncEmail = {
-            emailViewModel.syncNow()
+            com.finvault.app.sms.ScanCoordinator.syncAll(appContext)
             notify("Syncing Gmail…")
         },
         onDisconnectEmail = emailViewModel::disconnect,

@@ -70,6 +70,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         private const val CROSS_CHANNEL_WINDOW = SameMovement.WINDOW
         /** Parser confidence needed to add an alert without review (amount + account / direction evidence). */
         private const val AUTO_POST_MIN_CONFIDENCE = 70
+        /** A weak / payment-app alert newer than this waits for the bank's own alert before it is posted by itself. */
+        private const val WEAK_ALERT_GRACE = 6 * 60 * 60_000L
         private const val SAME_PAYMENT_WINDOW = 7 * 24 * 60 * 60_000L
         private const val REFUND_LOOKBACK = 60L * 24 * 60 * 60_000L
         private const val ESTIMATED_SALARY_NOTE_PREFIX = "Estimated salary gap:"
@@ -106,19 +108,28 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      *    with its partner into one TRANSFER, so it is neither spending nor income;
      *  - learned rules (merchant -> category, payee -> own account) are applied.
      */
-    suspend fun autoPostSms(item: SmsObservationEntity): Boolean {
+    suspend fun autoPostSms(item: SmsObservationEntity, includeWeak: Boolean = false): Boolean {
         if (item.status != "NEEDS_REVIEW") return false
         val plain = com.finvault.app.platform.Platform.hooks.decryptSms(item.body)
         val mapped = SmsTransactionMapper.posting(item, plain) ?: return false
 
-        // Uncertain alerts wait for the user: weak parse, or a sender that isn't a bank /
-        // card issuer (payment apps and merchants usually repeat the bank's own alert).
-        // One that quotes the reference of a payment already in the ledger is that payment.
+        // Uncertain alerts (weak parse, or a payment app / merchant rather than the bank) first look for the
+        // payment they repeat. One that quotes the reference of a recorded payment is that payment.
         if (item.confidence < AUTO_POST_MIN_CONFIDENCE || SmsTransactionMapper.knownBank(item.sender) == null) {
             val recordedAs = runCatching { sameReferenceAs(applyAccountAliases(mapped), item.id) }.getOrNull()
-                ?: return false
-            database.smsObservationDao().markMerged(item.id, recordedAs)
-            return true
+            if (recordedAs != null) {
+                database.smsObservationDao().markMerged(item.id, recordedAs)
+                return true
+            }
+            if (!includeWeak) return false
+            // Recent ones wait a few hours for the bank's own alert; history never waits, so a long scan
+            // can't leave a queue for the user to review.
+            if (com.finvault.app.platform.nowMillis() - item.receivedAt < WEAK_ALERT_GRACE) return false
+            val near = runCatching { nearbySamePayment(mapped, item.id) }.getOrNull()
+            if (near != null) {
+                database.smsObservationDao().markMerged(item.id, near)
+                return true
+            }
         }
 
         return runCatching {
@@ -149,6 +160,19 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 }
             }
         }.isSuccess
+    }
+
+    /** A recorded payment of the same amount and direction within a few hours: the bank alert this app alert repeats. */
+    private suspend fun nearbySamePayment(posting: SmsPosting, smsId: String): String? {
+        val command = posting.command
+        val types = when (command.type) {
+            TransactionCommand.Type.EXPENSE -> listOf("EXPENSE", "TRANSFER")
+            TransactionCommand.Type.INCOME, TransactionCommand.Type.REFUND -> listOf("INCOME", "REFUND", "TRANSFER")
+            TransactionCommand.Type.TRANSFER -> listOf("TRANSFER")
+        }
+        return database.transactionDao().findByAmount(
+            types, command.amountMinor, command.occurredAt - CROSS_CHANNEL_WINDOW, command.occurredAt + CROSS_CHANNEL_WINDOW
+        ).firstOrNull { it.sourceObservationId != smsId }?.id
     }
 
     /** Accounts the user (or the automatic clean-up) merged: post to the surviving account. */
@@ -881,7 +905,15 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 val byYear = database.smsObservationDao().getAllPendingOldestFirst()
                     .groupBy { it.receivedAt.toLocalDate(zone).year }
                 byYear.keys.sortedDescending().forEach { year ->
-                    posted += byYear.getValue(year).count { autoPostSms(it) }
+                    val items = byYear.getValue(year)
+                    posted += items.count { autoPostSms(it) }
+                    // Then the uncertain ones, once the bank's own alerts for the year are in the ledger.
+                    items.filter {
+                        it.confidence < AUTO_POST_MIN_CONFIDENCE || SmsTransactionMapper.knownBank(it.sender) == null
+                    }.forEach { weak ->
+                        val current = database.smsObservationDao().getById(weak.id)?.takeIf { it.status == "NEEDS_REVIEW" }
+                        if (current != null && autoPostSms(current, includeWeak = true)) posted++
+                    }
                 }
             } while (autoPostAgain)
             detectRecurringSalary()

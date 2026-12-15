@@ -20,7 +20,9 @@ under the right section, with the enforcing code location. Update existing lines
 
 ## No review burden
 - **The user must never have to review thousands of transactions.** Detected alerts post on their own into the ledger, a bank account or a card's dues. Review is only for the rare real ambiguity, never a queue of routine items. New features (reality layer, trust flags, corrections) must not add review work: they annotate silently, and any question to the user is optional and one-at-a-time. — `FinVaultRepository.autoPostPendingSms`, `RealityRepository` (no queue, no prompts)
-- Known gap: alerts the parser is unsure of (confidence under `AUTO_POST_MIN_CONFIDENCE`) or that come from a payment app / unknown sender still wait in `NEEDS_REVIEW` unless they repeat a recorded payment's reference. Treat this as something to reduce, not grow. — `FinVaultRepository.autoPostSms`
+- Uncertain alerts (weak parse, or from a payment app / merchant instead of the bank) first merge into the payment they repeat (same reference, or same amount and direction within 3 hours). If none exists they post on their own as auto-added, so a ten-year history scan leaves no review queue. Alerts under 6 hours old wait for the bank's own alert and post on the next pass. Only alerts the parser can't turn into a transaction at all stay for the user. — `FinVaultRepository.autoPostSms(includeWeak)`, `nearbySamePayment`, `WEAK_ALERT_GRACE`, `autoPostPendingSms` (second pass per year)
+
+- **SMS and email are one history: any rescan scans both.** Tapping Sync on either source syncs SMS and Gmail; when the SMS scan version or the Gmail sync / parser version changes, both history scans restart once (neither source lags). Uncertain alerts from either source auto-post the same way. — `ScanCoordinator.syncAll` / `alignVersions`, `MainActivity.onStart`, `SmsScreen` Sync
 
 ## Classifying correctly
 - **Credit card bill payment is never income.** It's a TRANSFER bank → card (card-side

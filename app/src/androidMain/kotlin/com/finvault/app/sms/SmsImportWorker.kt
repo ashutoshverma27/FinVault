@@ -445,10 +445,20 @@ class SmsImportWorker(
         private const val KEY_SCAN_VERSION = "scan_version"
 
         private const val CURRENT_SCAN_VERSION = 9
+        internal const val SCAN_VERSION = CURRENT_SCAN_VERSION
 
         private const val PAGE_SIZE = 100
         private const val MAX_PAGES_PER_WORKER = 10
         private const val MAX_RETRIES = 5
+
+        /** The history scan was done with older rules than the current ones. */
+        fun isBehind(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getInt(KEY_SCAN_VERSION, 1) < CURRENT_SCAN_VERSION
+
+        /** Makes the next run read the whole history again. */
+        fun requestRescan(context: Context) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putInt(KEY_SCAN_VERSION, 0).apply()
+        }
 
         /** True once the full history scan has finished at least once. */
         fun isFullScanComplete(context: Context): Boolean {

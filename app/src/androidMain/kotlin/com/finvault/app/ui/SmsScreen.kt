@@ -343,7 +343,7 @@ private fun SourcesCard(
             action = when {
                 !hasRead -> "Allow" to (if (deniedOnce) openSettings else requestSms)
                 !hasReceive -> "Go live" to (if (deniedOnce) openSettings else requestSms)
-                else -> "Sync" to { SmsImportScheduler.startOrResume(context) }
+                else -> "Sync" to { com.finvault.app.sms.ScanCoordinator.syncAll(context) }
             },
             actionEnabled = !smsRunning
         )

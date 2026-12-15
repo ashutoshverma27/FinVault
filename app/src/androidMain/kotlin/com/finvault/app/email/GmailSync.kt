@@ -70,6 +70,8 @@ object GmailSync {
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_SYNC_VERSION = "sync_version"
     private const val SYNC_VERSION = 18
+    internal const val SYNC_VERSION_CODE = SYNC_VERSION
+    internal const val PARSER_VERSION_CODE = PARSER_VERSION
     private const val KEY_TRASH_DONE = "trash_backfill_done"
     private const val KEY_BACKLOG_TRASH = "backlog_is_trash"
     private const val KEY_LAST_SCANNED = "last_scanned"
@@ -114,6 +116,14 @@ object GmailSync {
     }
 
     fun prefsName() = PREFS
+
+    /** Connected, and the last full scan used older rules than the current ones. */
+    fun isBehind(context: Context): Boolean = isConnected(context) && prefs(context).getInt(KEY_SYNC_VERSION, 1) < SYNC_VERSION
+
+    /** Makes the next sync read the whole history again (mail already read at this parser version is not downloaded twice). */
+    fun requestRescan(context: Context) {
+        prefs(context).edit().putInt(KEY_SYNC_VERSION, 0).apply()
+    }
 
     fun recordError(context: Context, error: Throwable) {
         prefs(context).edit()
