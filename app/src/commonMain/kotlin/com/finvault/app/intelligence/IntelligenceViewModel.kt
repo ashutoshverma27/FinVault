@@ -70,13 +70,20 @@ class IntelligenceViewModel : ViewModel() {
         dao.observeGoals(), dao.observeFeedback(), dao.observeSettings(), dao.observeForecasts()
     ) { goals, feedback, settings, forecasts -> UserData(goals, feedback, settings, forecasts) }
 
+    private val events = db.realityDao().observeEventSummaries()
+
     /** Null until the first analysis finishes. */
-    val report: StateFlow<IntelligenceReport?> = combine(ledger, userData) { l, u -> l to u }
-        .mapLatest { (l, u) ->
+    val report: StateFlow<IntelligenceReport?> = combine(ledger, userData, events) { l, u, e -> Triple(l, u, e) }
+        .mapLatest { (l, u, summaries) ->
+            val byEvent = summaries.associateBy { it.id }
+            val tags = l.transactions.mapNotNull { t ->
+                t.canonicalKey?.let { byEvent[it] }?.let { t.id to FlowTag(it.kind, it.nature, it.trust) }
+            }.toMap()
             val now = nowMillis()
             val cfg = IntelligenceConfig()
             val result = IntelligenceEngine.analyse(
-                EngineInput(l.transactions, l.categoryNames, u.goals, u.feedback, u.settings, u.forecasts, l.investable, l.liquid, l.commitments, now, cfg)
+                EngineInput(l.transactions, l.categoryNames, u.goals, u.feedback, u.settings, u.forecasts, l.investable, l.liquid, l.commitments, now, cfg,
+                    tags, com.finvault.app.data.repository.RealityRepository.storedCoverage())
             )
             // Remember this month's forecast once so it can be checked against what really happens.
             if (result.forecast.ready) {

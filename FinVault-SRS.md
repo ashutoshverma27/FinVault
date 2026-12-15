@@ -220,6 +220,8 @@ Each observation should have one of these statuses:
 
 A matched observation should retain its own source record while pointing to the canonical financial event.
 
+> **Implementation status (2026-12-15):** the canonical event layer described in §5 and §13 is not yet built. A ledger transaction currently doubles as the event and holds a single observation link. The plan to complete it is in `docs/FINANCIAL_REALITY_ENGINE_SPEC.md`.
+
 ## 6. Transaction classification
 
 FinVault must differentiate between actual expenses, income, transfers and investments.

@@ -63,7 +63,7 @@ object SameMovement {
 
     private fun bankKey(id: String) = id.removePrefix("bank_").substringBeforeLast('_').removeSuffix("bank")
 
-    private fun sameAccount(a: String?, b: String?, close: Boolean): Boolean {
+    internal fun sameAccount(a: String?, b: String?, close: Boolean): Boolean {
         if (a == null || b == null) return false
         if (a == b) return specific(a) || ((a == BANK || a == CREDIT_CARD) && close)
         // SMS and bank email can resolve one masked account under different

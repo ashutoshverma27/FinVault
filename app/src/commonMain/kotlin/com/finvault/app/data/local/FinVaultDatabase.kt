@@ -31,7 +31,13 @@ import kotlinx.coroutines.IO
         InsightFeedbackEntity::class,
         IntelligenceSettingsEntity::class,
         ForecastLogEntity::class,
-        MailSeenEntity::class
+        MailSeenEntity::class,
+        ObservationFactEntity::class,
+        FinancialEventEntity::class,
+        EventEvidenceEntity::class,
+        BalanceCheckpointEntity::class,
+        ReconciliationFindingEntity::class,
+        UserCorrectionEntity::class
     ],
     version = FinVaultDatabase.VERSION,
     exportSchema = true
@@ -62,8 +68,10 @@ abstract class FinVaultDatabase : RoomDatabase() {
 
     abstract fun mailSeenDao(): MailSeenDao
 
+    abstract fun realityDao(): RealityDao
+
     companion object {
-        const val VERSION = 15
+        const val VERSION = 16
 
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -373,9 +381,59 @@ abstract class FinVaultDatabase : RoomDatabase() {
             override fun migrate(connection: SQLiteConnection) = Unit
         }
 
+        /** Financial Reality layer: new tables only (docs/FINANCIAL_REALITY_ENGINE_SPEC.md). Existing data is untouched. */
+        private val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS observation_facts (observationId TEXT NOT NULL, parserVersion INTEGER NOT NULL, " +
+                        "disposition TEXT NOT NULL, direction TEXT NOT NULL, parsedType TEXT NOT NULL, amountMinor INTEGER NOT NULL, " +
+                        "occurredAt INTEGER NOT NULL, receivedAt INTEGER NOT NULL, rail TEXT NOT NULL, sender TEXT NOT NULL, " +
+                        "isEmail INTEGER NOT NULL, bankKey TEXT NOT NULL, ownAccountId TEXT NOT NULL, counterAccountId TEXT, " +
+                        "accountHint TEXT, accountIsDebitCard INTEGER NOT NULL, otherAccountHints TEXT NOT NULL, referenceIds TEXT, " +
+                        "balanceAfterMinor INTEGER, counterpartyKey TEXT, counterpartyKind TEXT NOT NULL, title TEXT NOT NULL, " +
+                        "categoryId TEXT, natureHint TEXT NOT NULL, confidence INTEGER NOT NULL, PRIMARY KEY(observationId))"
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_observation_facts_ownAccountId ON observation_facts(ownAccountId)")
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_observation_facts_amountMinor ON observation_facts(amountMinor)")
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS financial_events (id TEXT NOT NULL, kind TEXT NOT NULL, amountMinor INTEGER NOT NULL, " +
+                        "occurredAt INTEGER NOT NULL, fromAccountId TEXT, toAccountId TEXT, counterpartyKey TEXT, nature TEXT NOT NULL, " +
+                        "trust TEXT NOT NULL, confidence INTEGER NOT NULL, reasonCode TEXT NOT NULL, relatedEventId TEXT, " +
+                        "linkedHoldingId TEXT, balanceProven INTEGER NOT NULL, evidenceCount INTEGER NOT NULL, " +
+                        "resolverVersion INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(id))"
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_financial_events_kind ON financial_events(kind)")
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_financial_events_occurredAt ON financial_events(occurredAt)")
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS event_evidence (eventId TEXT NOT NULL, observationId TEXT NOT NULL, role TEXT NOT NULL, " +
+                        "matchRule TEXT NOT NULL, score INTEGER NOT NULL, PRIMARY KEY(eventId, observationId))"
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_event_evidence_observationId ON event_evidence(observationId)")
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS balance_checkpoints (id TEXT NOT NULL, accountId TEXT NOT NULL, atMillis INTEGER NOT NULL, " +
+                        "balanceMinor INTEGER NOT NULL, source TEXT NOT NULL, observationId TEXT, PRIMARY KEY(id))"
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_balance_checkpoints_accountId ON balance_checkpoints(accountId)")
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS reconciliation_findings (id TEXT NOT NULL, accountId TEXT NOT NULL, source TEXT NOT NULL, " +
+                        "fromAtMillis INTEGER NOT NULL, toAtMillis INTEGER NOT NULL, expectedDeltaMinor INTEGER NOT NULL, " +
+                        "actualDeltaMinor INTEGER NOT NULL, gapMinor INTEGER NOT NULL, cause TEXT NOT NULL, refId TEXT, " +
+                        "createdAt INTEGER NOT NULL, PRIMARY KEY(id))"
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_reconciliation_findings_accountId ON reconciliation_findings(accountId)")
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS user_corrections (id TEXT NOT NULL, observationId TEXT, transactionId TEXT, field TEXT NOT NULL, " +
+                        "oldValue TEXT NOT NULL, newValue TEXT NOT NULL, counterpartyKey TEXT, amountMinor INTEGER NOT NULL, " +
+                        "createdAt INTEGER NOT NULL, PRIMARY KEY(id))"
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_user_corrections_observationId ON user_corrections(observationId)")
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_user_corrections_counterpartyKey ON user_corrections(counterpartyKey)")
+            }
+        }
+
         private val database: FinVaultDatabase by lazy {
             databaseBuilder()
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()

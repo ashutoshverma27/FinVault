@@ -142,6 +142,8 @@ class FinanceViewModel : ViewModel() {
                 // Anything detected while the app was closed goes into the ledger now.
                 repository.autoPostPendingSms()
             }
+            // Shadow pass: records what each alert proves and what really happened; never changes amounts or postings.
+            runCatching { com.finvault.app.data.repository.RealityRepository(FinVaultDatabase.getInstance()).refresh()?.let { println(it.render()) } }
         }
     }
 

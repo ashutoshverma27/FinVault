@@ -18,7 +18,11 @@ data class EngineInput(
     val liquidMinor: Long,
     val commitmentsMinor: Long = 0,
     val now: Long,
-    val cfg: IntelligenceConfig
+    val cfg: IntelligenceConfig,
+    /** What the reality layer concluded per ledger transaction id; empty = trust the ledger as it is. */
+    val flowTags: Map<String, FlowTag> = emptyMap(),
+    /** Share of bank balances the ledger explains (0..1), or null when unknown. */
+    val realityCoverage: Double? = null
 )
 
 /** Reads the ledger and produces everything the Mentor tab shows. Pure: no database, no UI. */
@@ -40,8 +44,10 @@ object IntelligenceEngine {
 
     fun analyse(input: EngineInput): IntelligenceReport {
         val cfg = input.cfg
+        val transactions = FinancialFeatureEngine.verifiedTransactions(input.transactions, input.flowTags)
+        val quality = FinancialFeatureEngine.quality(input.transactions, input.flowTags)
         val currentIdx = monthIndexOf(input.now, cfg)
-        val all = monthFlows(input.transactions, cfg)
+        val all = monthFlows(transactions, cfg)
         val closed = all.filter { it.monthIndex < currentIdx && it.expenseMinor > 0 }
         val current = all.firstOrNull { it.monthIndex == currentIdx }
         val months = closed.size
@@ -57,7 +63,7 @@ object IntelligenceEngine {
         val goals = WealthMath.goalProgress(input.goals, input.now, planCfg)
         val goalsBehind = goals.any { it.status == GoalStatus.BEHIND }
 
-        val events = input.transactions.filter { it.type == "EXPENSE" }.map {
+        val events = transactions.filter { it.type == "EXPENSE" }.map {
             SpendEvent(it.id, it.title, it.amountMinor, it.occurredAt, it.categoryAccountId?.let(input.categoryNames::get))
         }
         val habits = SpendingBehaviourAnalyzer.findHabits(events, planCfg)
@@ -92,7 +98,12 @@ object IntelligenceEngine {
 
         return IntelligenceReport(
             monthsOfHistory = months,
-            maturity = when { months < 2 -> DataMaturity.INSUFFICIENT; months < 4 -> DataMaturity.EARLY; months < 9 -> DataMaturity.EMERGING; else -> DataMaturity.ESTABLISHED },
+            maturity = FinancialFeatureEngine.cappedMaturity(
+                when { months < 2 -> DataMaturity.INSUFFICIENT; months < 4 -> DataMaturity.EARLY; months < 9 -> DataMaturity.EMERGING; else -> DataMaturity.ESTABLISHED },
+                input.realityCoverage
+            ),
+            realityCoverage = input.realityCoverage,
+            excludedIncome = quality,
             habitCount = habits.size,
             insights = insights,
             flows = closed,

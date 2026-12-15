@@ -72,7 +72,8 @@ Existing functionality includes financial tracking such as:
 
 The existing technical foundation is:
 
--   Native Android only.
+-   Kotlin Multiplatform with Compose Multiplatform (Android first;
+    shared logic and Room live in `commonMain`).
 -   Kotlin.
 -   Jetpack Compose with Material 3.
 -   MVVM.
@@ -334,6 +335,44 @@ visibility. Gmail restricted scopes, Play Store SMS permissions, Account
 Aggregator partnerships, and financial-data-provider access require
 separate investigation and approval. Do not promise that every source is
 freely or automatically accessible.
+
+------------------------------------------------------------------------
+
+## 6.1 Financial Reality Layer (prerequisite for everything below)
+
+Every intelligence feature below assumes the underlying facts are right.
+Before OwnWealth judges behaviour, it must reconstruct **what actually
+happened to the user's money** by combining evidence from bank accounts,
+SMS, email, statements, credit cards, investments and user corrections.
+
+This is not just parsing amounts and categorising. The layer must:
+
+-   Recognise salary separately from other incoming money.
+-   Recognise self-transfers between the user's own verified accounts
+    (e.g. an Axis debit and an HDFC credit of ₹4,500 with the same UPI
+    reference are **one** transfer).
+-   Not call money received from another person income automatically.
+    It is tagged as received from a person and kept out of the income
+    used by the intelligence engines until the user confirms it. It is
+    never salary.
+-   Separate credit-card purchases from bill settlements.
+-   Recognise mutual fund, stock and gold/silver purchases and link the
+    bank debit to its investment confirmation.
+-   Reject informational messages that merely contain amounts.
+-   Recognise refunds, failed transactions and reversals and link them to
+    the original payment.
+-   Reconcile balances against verified records and explain differences
+    instead of hiding them.
+-   Learn from user corrections and propose the same fix for similar
+    historical transactions, with confirmation.
+-   Count the same financial activity once.
+
+Every reconstructed fact carries its evidence and a trust level
+(verified, probable, uncertain, estimated). The Financial Feature Engine
+and Personal Baseline Engine read only verified and probable facts, and
+data maturity accounts for how much of the history is balance-proven.
+
+Detailed design: `docs/FINANCIAL_REALITY_ENGINE_SPEC.md`.
 
 ------------------------------------------------------------------------
 
@@ -616,6 +655,9 @@ Preserve the existing Android application and add an intelligence layer.
 Existing OwnWealth Room Database
               |
               v
+Financial Reality Layer (evidence -> events -> verified flows)
+              |
+              v
 Financial Data Aggregator
               |
               v
@@ -695,6 +737,17 @@ calculations.
 
 Deliverable: an implementation plan grounded in the actual project,
 including exact files and any necessary migrations.
+
+### Phase 0.5 --- Financial Reality Layer
+
+Reconstruct financial reality before building intelligence on it. See
+`docs/FINANCIAL_REALITY_ENGINE_SPEC.md` (steps R1--R8). First a
+shadow-mode truth report that writes nothing to the ledger, then
+persisted evidence, a canonical event layer, balance verification,
+investment linking and correction learning.
+
+Deliverable: verified flows with evidence and trust, and a measured
+error rate for duplicates, transfers and income typing.
 
 ### Phase 1 --- Financial Feature Engine
 
@@ -844,6 +897,12 @@ error. - Prediction calibration. - User correction rate. - Percentage of
 insights with traceable evidence. - Whether users find insights
 useful. - Whether recommendations help users make decisions aligned with
 their goals.
+
+Also track the reality layer: duplicate rate, self-transfer precision and
+recall, share of income correctly typed (salary, other, from a person),
+balance-proven coverage per account and month, total of unexplained
+balance adjustments, and the share of insights backed by verified
+evidence.
 
 A quiet system that generates fewer, accurate, useful insights is better
 than one that constantly sends speculative alerts.

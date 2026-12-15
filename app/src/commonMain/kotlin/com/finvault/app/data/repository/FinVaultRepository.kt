@@ -345,6 +345,11 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         val smsId = transaction.sourceObservationId ?: return Evidence(null, null, null)
         evidenceCache[smsId]?.let { return it }
         val sms = database.smsObservationDao().getById(smsId) ?: return Evidence(null, null, null)
+        database.realityDao().getFact(smsId)?.takeIf {
+            it.parserVersion == com.finvault.app.reality.FactExtractor.PARSER_VERSION && it.disposition == "EVENT"
+        }?.let { fact ->
+            return Evidence(fact.referenceIds, fact.balanceAfterMinor, fact.accountHint, sms.sender).also { evidenceCache[smsId] = it }
+        }
         val parsed = runCatching { SmsParser.parse(com.finvault.app.platform.Platform.hooks.decryptSms(sms.body)) }.getOrNull()
         return Evidence(parsed?.referenceId, parsed?.balanceAfterMinor, parsed?.accountHint?.takeLast(4), sms.sender)
             .also { evidenceCache[smsId] = it }
@@ -1364,6 +1369,9 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
             var changed = if (moveCategory(transaction, categoryId)) 1 else 0
             transaction.sourceObservationId?.let { markChecked(it) }
+            runCatching {
+                RealityRepository(database).logCorrection(transaction, "CATEGORY", transaction.categoryAccountId.orEmpty(), categoryId)
+            }
 
             val key = MerchantKey.fromTitle(transaction.title)
             if (applyToMerchant && key != null) {
@@ -1407,6 +1415,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
             val key = MerchantKey.fromTitle(transaction.title)
             val smsId = transaction.sourceObservationId
+            runCatching { RealityRepository(database).logCorrection(transaction, "SELF_TRANSFER", transaction.type, other.id) }
 
             otherHalf?.let { half ->
                 deleteTransaction(half.id)

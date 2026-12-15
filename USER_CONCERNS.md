@@ -18,6 +18,10 @@ under the right section, with the enforcing code location. Update existing lines
 - Never merge two real payments that merely look alike: same amount + same time but
   different reference or different balance-after (e.g. two ₹3,500 SIPs) stay **two**.
 
+## No review burden
+- **The user must never have to review thousands of transactions.** Detected alerts post on their own into the ledger, a bank account or a card's dues. Review is only for the rare real ambiguity, never a queue of routine items. New features (reality layer, trust flags, corrections) must not add review work: they annotate silently, and any question to the user is optional and one-at-a-time. — `FinVaultRepository.autoPostPendingSms`, `RealityRepository` (no queue, no prompts)
+- Known gap: alerts the parser is unsure of (confidence under `AUTO_POST_MIN_CONFIDENCE`) or that come from a payment app / unknown sender still wait in `NEEDS_REVIEW` unless they repeat a recorded payment's reference. Treat this as something to reduce, not grow. — `FinVaultRepository.autoPostSms`
+
 ## Classifying correctly
 - **Credit card bill payment is never income.** It's a TRANSFER bank → card (card-side
   "payment received/credited" SMS and bank-side debit SMS merge into one). Only refunds,
@@ -185,6 +189,19 @@ under the right section, with the enforcing code location. Update existing lines
 - **A monthly credit from an organisation is salary even if no message says so** (payer like "… Technologies Pvt Ltd", 2+ credits 24-40 days apart, similar amounts; not banks, interest, refunds, brokers, rent or individuals). The payer name is read from bank reference details or "NEFT/IMPS … from NAME". Done on the phone from payer and pattern; no internet lookup. Only credits still in "Other income" move, preserving other user-selected categories. — `SalaryDetector`, `FinVaultRepository.detectRecurringSalary`, `SmsParser.merchantPatterns`
 - **Email is never re-downloaded.** Each mail read is remembered (`mail_seen`, with the parser version) and skipped on later syncs, so only new mail is fetched; the search skips Promotions / Social and needs a money word; a resumed or restarted scan costs only the list call. A full re-read happens only when `SYNC_VERSION` / `PARSER_VERSION` is bumped for a parser change. A Trash catch-up runs once, alone. — `GmailSync.process`, `MailSeenDao`, migration 10→11
 - **Gmail search covers Inbox, archive and Trash** (not Spam). The API needs `includeSpamTrash=true` for Trash; the initial scan covers 3,650 days, and bumping `SYNC_VERSION` / `PARSER_VERSION` re-checks the available history once. — `GmailSync.listPage`, `SYNC_VERSION`, `PARSER_VERSION`
+
+## Financial reality (accuracy contract; design and status in `docs/FINANCIAL_REALITY_ENGINE_SPEC.md`)
+- OwnWealth must reconstruct what happened to the money from SMS, email, statements, cards, investments and corrections, not just parse amounts. Intelligence must not trust unverified rows.
+- Salary is separate from other money in. Money received from a person stays Other income in the ledger, is tagged "received from a person", and is kept out of the intelligence income figures until the user confirms. It is never Salary.
+- A debit and a credit of the same amount with the same reference between two **verified own** accounts (e.g. Axis ₹4,500 and HDFC ₹4,500) are one self-transfer, whichever arrives first. A possible (unproven) account never completes one.
+- Card purchases and card bill payments are separate; a bill payment is never spend or income.
+- A bank debit for a mutual fund, stock or gold purchase is linked to its investment confirmation; net worth must not switch between cost and market value silently.
+- Informational messages that contain amounts create no transaction. Refunds, failed payments and reversals link to the original payment.
+- Balances are verified against bank-reported figures; differences are explained (duplicate, missing, estimate), not plugged. Estimates never count as money received.
+- Corrections generalise to similar historical transactions only as a proposal the user confirms. User corrections always outrank heuristics and survive re-processing.
+- The same financial activity is counted once.
+- Enforced so far (shadow, the ledger is not changed): `reality/EventResolver` (self-transfer needs both accounts owned; one event per payment; person receipt vs salary vs redemption), `reality/BalanceVerifier` + `RealityRepository.verifyBalances` (gaps explained, not plugged), `intelligence/FinancialFeatureEngine` (estimates, unconfirmed person receipts and investment/loan money back are kept out of intelligence income; poor balance coverage caps data maturity). The truth report is in the `finvault_reality` store (`truth_report`) and logcat.
+- Reality layer never changes amounts, accounts or postings in the ledger, and never deletes user data; its tables are derived and rebuildable. Parser changes refresh `observation_facts` (`FactExtractor.PARSER_VERSION`), they do not repost.
 
 ## Release v2 (branch `release/v2`, cut from `release/v1`)
 - v2 turns **SMS, Gmail and notification-listener detection back on**: `Features.AUTO_IMPORT = true` (Inbox tab, SMS/Gmail sync),

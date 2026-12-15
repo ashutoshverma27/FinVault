@@ -182,5 +182,9 @@ data class IntelligenceReport(
     val liquidMinor: Long,
     /** Card dues plus loan EMIs coming up: money already spoken for. */
     val commitmentsMinor: Long,
-    val projectedInvestable: List<Projection>
+    val projectedInvestable: List<Projection>,
+    /** Share of bank balances the ledger explains; low values cap [maturity]. Null = unknown. */
+    val realityCoverage: Double? = null,
+    /** Money kept out of income: unconfirmed receipts from people, estimates, investment / loan money back. */
+    val excludedIncome: FeatureQuality = FeatureQuality()
 )
