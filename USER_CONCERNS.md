@@ -195,7 +195,7 @@ under the right section, with the enforcing code location. Update existing lines
 ## Financial reality (accuracy contract; design and status in `docs/FINANCIAL_REALITY_ENGINE_SPEC.md`)
 - OwnWealth must reconstruct what happened to the money from SMS, email, statements, cards, investments and corrections, not just parse amounts. Intelligence must not trust unverified rows.
 - Salary is separate from other money in. Money received from a person stays Other income in the ledger, is tagged "received from a person", and is kept out of the intelligence income figures until the user confirms. It is never Salary.
-- A debit and a credit of the same amount with the same reference between two **verified own** accounts (e.g. Axis ₹4,500 and HDFC ₹4,500) are one self-transfer, whichever arrives first. A possible (unproven) account never completes one.
+- A debit and a credit of the same amount with the same reference between two **verified own** accounts (e.g. Axis ₹4,500 and HDFC ₹4,500) are one self-transfer, whichever arrives first. A possible or NOT_MINE account never completes one; automatic posting checks resolved aliases against `AccountEntity.isOwned` in `FinVaultRepository` before pairing.
 - Card purchases and card bill payments are separate; a bill payment is never spend or income.
 - A bank debit for a mutual fund, stock or gold purchase is linked to its investment confirmation; net worth must not switch between cost and market value silently.
 - Informational messages that contain amounts create no transaction. Refunds, failed payments and reversals link to the original payment.

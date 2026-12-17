@@ -178,14 +178,26 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     /** Accounts the user (or the automatic clean-up) merged: post to the surviving account. */
     private suspend fun applyAccountAliases(posting: SmsPosting): SmsPosting {
         val rules = database.merchantRuleDao()
-        suspend fun resolve(id: String?): String? =
-            id?.let { rules.get("acct:$it")?.takeIf { r -> r.kind == MerchantRuleEntity.ACCOUNT_ALIAS }?.targetId ?: it }
         val command = posting.command
         return posting.copy(
-            command = command.copy(fromAccountId = resolve(command.fromAccountId), toAccountId = resolve(command.toAccountId)),
+            command = command.copy(fromAccountId = resolveAccountAlias(command.fromAccountId), toAccountId = resolveAccountAlias(command.toAccountId)),
             accounts = posting.accounts.filter { rules.get("acct:${it.id}") == null },
-            ownAccountId = resolve(posting.ownAccountId)!!
+            ownAccountId = resolveAccountAlias(posting.ownAccountId)!!
         )
+    }
+
+    /** Account aliases are resolved before both routing and ownership decisions. */
+    private suspend fun resolveAccountAlias(accountId: String?): String? = accountId?.let { id ->
+        database.merchantRuleDao().get("acct:$id")
+            ?.takeIf { it.kind == MerchantRuleEntity.ACCOUNT_ALIAS }
+            ?.targetId ?: id
+    }
+
+    private fun isBankAccountId(accountId: String?) = accountId == BANK || accountId?.startsWith("bank_") == true
+
+    private suspend fun isOwnedAccount(accountId: String?): Boolean {
+        val canonicalId = resolveAccountAlias(accountId) ?: return false
+        return database.accountDao().getAccount(canonicalId)?.isOwned == true
     }
 
     /**
@@ -388,10 +400,21 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      */
     private fun referencesMatch(a: String?, b: String?): Boolean? = SmsParser.referencesOverlap(a, b)
 
-    private fun isOwnAsset(accountId: String?) = accountId == BANK || accountId?.startsWith("bank_") == true
+    /** Bank account kind and ownership are separate checks; prefixes alone never prove ownership. */
+    private suspend fun isOwnAsset(accountId: String?): Boolean {
+        val canonicalId = resolveAccountAlias(accountId) ?: return false
+        if (!isBankAccountId(canonicalId)) return false
+        return database.accountDao().getAccount(canonicalId)?.let { it.accountType == "ASSET" && it.isOwned } == true
+    }
 
     private fun isOwnSpecific(accountId: String?) =
         accountId?.startsWith("bank_") == true || accountId?.startsWith("card_") == true
+
+    private fun normalizedOwnAccountKey(accountId: String): String = when {
+        accountId.startsWith("bank_") -> accountId.removePrefix("bank_").substringBeforeLast('_').removeSuffix("bank")
+        accountId.startsWith("card_") -> accountId.removePrefix("card_").substringBeforeLast('_').removeSuffix("bank")
+        else -> accountId
+    }
 
     /**
      * If the SMS names a second masked account that the user already has
@@ -402,15 +425,15 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         if (posting.otherAccountHints.isEmpty()) return posting
         val command = posting.command
         val own = posting.ownAccountId
+        if (!isOwnAsset(own)) return posting
         val ownSuffix = own.substringAfterLast('_')
-        val ownAccounts = database.accountDao().getOwnSmsAccounts()
-
-        val other = posting.otherAccountHints
+        val ownAccounts = database.accountDao().getOwnSmsAccounts().filter { it.isOwned && it.accountType in listOf("ASSET", "LIABILITY") }
+        val otherCandidates = posting.otherAccountHints
             .map { it.takeLast(4) }
             .filter { it != ownSuffix }
-            .firstNotNullOfOrNull { hint ->
-                ownAccounts.firstOrNull { it.id != own && it.id.substringAfterLast('_') == hint }
-            } ?: return posting
+            .flatMap { hint -> ownAccounts.filter { it.id != own && it.id.substringAfterLast('_') == hint } }
+            .distinctBy { it.id }
+        val other = otherCandidates.singleOrNull() ?: return posting
 
         val transfer = when (command.type) {
             TransactionCommand.Type.EXPENSE -> if (isOwnAsset(own)) command.copy(
@@ -426,7 +449,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
             // Bank-side SMS of a card bill payment: pin the specific card.
             TransactionCommand.Type.TRANSFER ->
-                if (command.toAccountId == CREDIT_CARD && other.id.startsWith("card_")) {
+                if (command.toAccountId == CREDIT_CARD && other.id.startsWith("card_") && other.isOwned) {
                     command.copy(toAccountId = other.id)
                 } else null
 
@@ -443,8 +466,9 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         val rule = key?.let { database.merchantRuleDao().get(it) }
 
         if (rule?.kind == MerchantRuleEntity.SELF) {
-            val target = database.accountDao().getAccount(rule.targetId)
-            if (target != null && target.accountType in listOf("ASSET", "LIABILITY")) {
+            val targetId = resolveAccountAlias(rule.targetId) ?: rule.targetId
+            val target = database.accountDao().getAccount(targetId)
+            if (target != null && target.accountType in listOf("ASSET", "LIABILITY") && isOwnedAccount(target.id)) {
                 val transfer = when (command.type) {
                     TransactionCommand.Type.EXPENSE ->
                         if (isOwnAsset(command.fromAccountId) || command.fromAccountId == CASH) {
@@ -454,10 +478,10 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                             )
                         } else null
 
-                    TransactionCommand.Type.INCOME -> command.copy(
+                    TransactionCommand.Type.INCOME -> if (isOwnAsset(command.toAccountId)) command.copy(
                         type = TransactionCommand.Type.TRANSFER, title = "Self transfer",
                         fromAccountId = target.id, categoryAccountId = null
-                    )
+                    ) else null
 
                     else -> null
                 }
@@ -617,14 +641,15 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     private fun sameOwnAccount(a: String, b: String): Boolean {
         if (a == b) return true
         fun kind(id: String) = when {
-            isOwnAsset(id) -> "bank"
+            isBankAccountId(id) -> "bank"
             isCard(id) -> "card"
             else -> null
         }
         val kind = kind(a) ?: return false
         if (kind != kind(b)) return false
         if (a == BANK || a == CREDIT_CARD || b == BANK || b == CREDIT_CARD) return true
-        return a.substringAfterLast('_') == b.substringAfterLast('_')
+        return normalizedOwnAccountKey(a) == normalizedOwnAccountKey(b) &&
+                a.substringAfterLast('_') == b.substringAfterLast('_')
     }
 
     private suspend fun linkedEmailCount(transactionId: String) =
@@ -688,9 +713,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     private fun sameConcreteOwnAccount(a: String?, b: String?): Boolean {
         if (a == b) return true
         if (a?.startsWith("bank_") != true || b?.startsWith("bank_") != true) return false
-        val bankA = a.removePrefix("bank_").substringBeforeLast('_').removeSuffix("bank")
-        val bankB = b.removePrefix("bank_").substringBeforeLast('_').removeSuffix("bank")
-        return bankA == bankB && a.substringAfterLast('_') == b.substringAfterLast('_')
+        return normalizedOwnAccountKey(a) == normalizedOwnAccountKey(b) &&
+                a.substringAfterLast('_') == b.substringAfterLast('_')
     }
 
     private suspend fun findPartner(posting: SmsPosting): Partner? {
@@ -711,11 +735,17 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     statuses, opposite, command.amountMinor,
                     command.occurredAt - window, command.occurredAt + window
                 ).firstNotNullOfOrNull { candidate ->
-                    val candidateOwn = if (opposite == "INCOME") candidate.toAccountId else candidate.fromAccountId
+                    val rawCandidateOwn = if (opposite == "INCOME") candidate.toAccountId else candidate.fromAccountId
+                    val candidateOwn = resolveAccountAlias(rawCandidateOwn)
                     if (!isOwnAsset(candidateOwn) || sameConcreteOwnAccount(candidateOwn, own)) return@firstNotNullOfOrNull null
 
+                    val canonicalCandidate = candidate.copy(
+                        fromAccountId = resolveAccountAlias(candidate.fromAccountId),
+                        toAccountId = resolveAccountAlias(candidate.toAccountId)
+                    )
+
                     when (referencesMatch(ref, referenceOf(candidate))) {
-                        true -> Partner(candidate, referenceMatched = true)
+                        true -> Partner(canonicalCandidate, referenceMatched = true)
                         false -> null
                         null -> {
                             val status = candidate.sourceObservationId
@@ -723,11 +753,11 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                             val close = kotlin.math.abs(candidate.occurredAt - command.occurredAt) <= SELF_TRANSFER_WINDOW
                             // One side may come from a payment app (GPay / PhonePe email) that doesn't
                             // name the bank account; pair it as long as the other side is a specific bank.
-                            val specific = listOf(own, candidateOwn!!).count { it.startsWith("bank_") }
+                            val specific = listOfNotNull(own, candidateOwn).count { it.startsWith("bank_") }
                             if (status == "AUTO_POSTED" && close && specific >= 1 &&
                                 (own.startsWith("bank_") || own == BANK) &&
-                                (candidateOwn.startsWith("bank_") || candidateOwn == BANK)
-                            ) Partner(candidate, referenceMatched = false) else null
+                                (candidateOwn?.startsWith("bank_") == true || candidateOwn == BANK)
+                            ) Partner(canonicalCandidate, referenceMatched = false) else null
                         }
                     }
                 }
@@ -735,10 +765,18 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
             TransactionCommand.Type.TRANSFER -> {
                 if (!isCard(command.toAccountId)) return null
+                if (!isOwnedAccount(command.fromAccountId) || !isOwnedAccount(command.toAccountId)) return null
                 dao.findAutoPostedCandidates(
                     "TRANSFER", command.amountMinor,
                     command.occurredAt - CARD_PAYMENT_WINDOW, command.occurredAt + CARD_PAYMENT_WINDOW
-                ).firstOrNull { isCard(it.toAccountId) }?.let { Partner(it, referenceMatched = false) }
+                ).firstOrNull {
+                    isCard(it.toAccountId) && isOwnedAccount(it.fromAccountId) && isOwnedAccount(it.toAccountId)
+                }?.let { candidate ->
+                    Partner(candidate.copy(
+                        fromAccountId = resolveAccountAlias(candidate.fromAccountId),
+                        toAccountId = resolveAccountAlias(candidate.toAccountId)
+                    ), referenceMatched = false)
+                }
             }
 
             TransactionCommand.Type.REFUND -> null
@@ -814,10 +852,10 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 type = TransactionCommand.Type.TRANSFER, title = "Self transfer",
                 toAccountId = OTHER_OWN, categoryAccountId = null
             ) else null
-            TransactionCommand.Type.INCOME -> command.copy(
+            TransactionCommand.Type.INCOME -> if (isOwnAsset(command.toAccountId)) command.copy(
                 type = TransactionCommand.Type.TRANSFER, title = "Self transfer",
                 fromAccountId = OTHER_OWN, categoryAccountId = null
-            )
+            ) else null
             else -> null
         }
     }
@@ -834,6 +872,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     ): String? {
         val sending = transfer.toAccountId == OTHER_OWN
         val own = if (sending) transfer.fromAccountId!! else transfer.toAccountId!!
+        if (!isOwnAsset(own)) return null
         val window = if (posting.referenceId != null) REFERENCE_WINDOW else SELF_TRANSFER_WINDOW
         val waiting = database.transactionDao().findByAmount(
             listOf("TRANSFER"), transfer.amountMinor, transfer.occurredAt - window, transfer.occurredAt + window
