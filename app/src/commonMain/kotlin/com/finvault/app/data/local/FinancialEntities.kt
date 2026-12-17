@@ -344,5 +344,80 @@ data class EpfAccountEntity(
     /** Yearly EPF interest rate in basis points (8.25% = 825). */
     val rateBp: Int = 825,
     /** MANUAL or PASSBOOK. */
-    val source: String = "MANUAL"
+    val source: String = "MANUAL",
+    /** Confirmed EPF contributions whose employee / employer split wasn't stated (EPFO SMS). Counted. */
+    @androidx.room.ColumnInfo(defaultValue = "0") val unsplitMinor: Long = 0
+)
+
+/**
+ * A verified position of one investment account: the opening snapshot (first CAS / passbook / manual
+ * entry) or a later statement used to reconcile. The latest OPENING is the base; nothing overwrites it.
+ * MF account = one scheme in one folio ("<folio>|<isin>"); EPF account = the epf_accounts id.
+ */
+@Entity(tableName = "investment_snapshots", indices = [Index("kind", "accountRef")])
+data class InvestmentSnapshotEntity(
+    @PrimaryKey val id: String,
+    /** MF or EPF */
+    val kind: String,
+    val accountRef: String,
+    val isin: String? = null,
+    val folio: String? = null,
+    val name: String? = null,
+    /** ISO date the statement's balances are as of. */
+    val asOfDate: String,
+    val units: Double? = null,
+    val employeeMinor: Long? = null,
+    val employerMinor: Long? = null,
+    val pensionMinor: Long? = null,
+    /** CAS, PASSBOOK, EPFO_SMS, MANUAL */
+    val source: String,
+    /** OPENING or VERIFIED */
+    val role: String,
+    /** For VERIFIED: what the app had calculated for the same date. */
+    val calculatedUnits: Double? = null,
+    val calculatedMinor: Long? = null,
+    /** OPENING, OK or MISMATCH */
+    val status: String,
+    val note: String = "",
+    val importedAt: Long = com.finvault.app.platform.nowMillis()
+)
+
+/**
+ * One posted (or pending / failed) movement in an investment account after its opening snapshot.
+ * [id] is the de-duplication key, so processing the same statement or message twice changes nothing.
+ */
+@Entity(tableName = "investment_txns", indices = [Index("kind", "accountRef")])
+data class InvestmentTxnEntity(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val accountRef: String,
+    val isin: String? = null,
+    val folio: String? = null,
+    /** PURCHASE, SIP, REDEMPTION, SWITCH_IN, SWITCH_OUT, DIV_REINVEST, CONTRIBUTION, INTEREST, TRANSFER_IN, TRANSFER_OUT, WITHDRAWAL, ADJUSTMENT */
+    val type: String,
+    /** ISO date of the transaction (debit / request). */
+    val tradeDate: String,
+    /** ISO date units were allotted / the entry was posted. Positions count this date. */
+    val postedDate: String,
+    /** EPF wage ("due") month, "2026-11". */
+    val wageMonth: String? = null,
+    /** Always positive; [type] gives the direction (ADJUSTMENT may be negative). */
+    val units: Double? = null,
+    val nav: Double? = null,
+    val amountMinor: Long? = null,
+    val employeeMinor: Long? = null,
+    val employerMinor: Long? = null,
+    val pensionMinor: Long? = null,
+    /** CAS, PASSBOOK, SMS, EMAIL, MANUAL */
+    val source: String,
+    val sourceRef: String? = null,
+    /** POSTED, PENDING_REVIEW, FAILED or SUPERSEDED (replaced by a statement entry; kept for audit). */
+    val status: String,
+    val estimated: Boolean = false,
+    /** For SUPERSEDED: the statement entry that replaced it. */
+    val replacedBy: String? = null,
+    /** Bank debit (ledger transaction) this allotment paid for. */
+    val ledgerTransactionId: String? = null,
+    val note: String = "",
+    val createdAt: Long = com.finvault.app.platform.nowMillis()
 )

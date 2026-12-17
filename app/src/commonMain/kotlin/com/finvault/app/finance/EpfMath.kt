@@ -40,6 +40,15 @@ object EpfMath {
         )
     }
 
+    /** Confirmed balance only: opening + posted EPFO entries. No monthly additions, no interest not yet credited. */
+    fun confirmedMinor(account: EpfAccountEntity): Long = account.employeeMinor + account.employerMinor + account.unsplitMinor
+
+    /** Interest accrued on the confirmed balance since its as-of date. An estimate: never counted in net worth. */
+    fun estimatedInterestMinor(account: EpfAccountEntity, today: LocalDate): Long {
+        val months = monthsBetween(account.asOfMillis.toLocalDate(), today)
+        return kotlin.math.round(confirmedMinor(account) * account.rateBp / 10_000.0 / 12.0 * months).toLong()
+    }
+
     /** Estimated counted value at the end of [targetYear], or null when that year has passed. */
     fun valueAtYear(account: EpfAccountEntity, today: LocalDate, targetYear: Int): Value? {
         if (targetYear < today.year) return null

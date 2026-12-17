@@ -63,6 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.finvault.app.data.local.HoldingEntity
+import com.finvault.app.platform.shortLabel
+import com.finvault.app.platform.toLocalDate
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +72,7 @@ fun PortfolioScreen(
     holdings: List<HoldingEntity>,
     busy: Boolean,
     contentPadding: PaddingValues,
+    mfTracking: com.finvault.app.invest.InvestmentTrackingRepository.MfOverview = com.finvault.app.invest.InvestmentTrackingRepository.MfOverview(),
     onImportCas: (ByteArray, String) -> Unit,
     onRefreshPrices: () -> Unit,
     notify: (String) -> Unit,
@@ -325,6 +328,23 @@ fun PortfolioScreen(
                 }
             }
         }
+        if (investSection == 0 && (mfTracking.needsReview > 0 || mfTracking.awaiting.isNotEmpty())) {
+            item {
+                Column {
+                    if (mfTracking.needsReview > 0) Text(
+                        "Needs review · ${mfTracking.needsReview}",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error
+                    )
+                    mfTracking.awaiting.forEach { (amount, at) ->
+                        val d = at.toLocalDate()
+                        Text(
+                            "Awaiting allotment ${money(amount)} · ${d.shortLabel()} · no units added yet",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
         if (investSection == 0 || investSection == 1) {
             item {
                 Column {
@@ -528,6 +548,7 @@ fun PortfolioScreen(
     inspecting?.let { h ->
         HoldingDetailSheet(
             holding = h,
+            tracking = if (h.assetType == "MF") mfTracking.byIsin[h.isin] else null,
             canRemove = h.assetType == "GOLD" || h.assetType == "SILVER" || h.assetType == "CRYPTO" || h.assetType == "US_STOCK" || h.source == "Manual",
             onDismiss = { inspecting = null },
             onRemove = {
@@ -615,6 +636,7 @@ private fun HoldingRow(holding: HoldingEntity) {
 @Composable
 private fun HoldingDetailSheet(
     holding: HoldingEntity,
+    tracking: com.finvault.app.invest.InvestmentTrackingRepository.MfStatus?,
     canRemove: Boolean,
     onDismiss: () -> Unit,
     onRemove: () -> Unit
@@ -663,6 +685,19 @@ private fun HoldingDetailSheet(
                 HoldingDetailRow("Price", "₹${formatDecimal(holding.price, 2)}")
                 if (holding.priceDate.isNotBlank()) HoldingDetailRow("Updated", holding.priceDate)
                 HoldingDetailRow("Source", holding.source.ifBlank { "CAS" })
+                tracking?.let { t ->
+                    val opened = runCatching { kotlinx.datetime.LocalDate.parse(t.openingDate).shortLabel() }.getOrDefault(t.openingDate)
+                    HoldingDetailRow(
+                        "Opening",
+                        formatDecimal(t.openingUnits, 3) + " (CAS, $opened)" + if (t.sinceUnits != 0.0) " ${if (t.sinceUnits > 0) "+" else "−"} ${formatDecimal(kotlin.math.abs(t.sinceUnits), 3)} since" else ""
+                    )
+                    t.mismatch?.let { m ->
+                        Text(
+                            "⚠ CAS ${runCatching { kotlinx.datetime.LocalDate.parse(m.asOfDate).shortLabel() }.getOrDefault(m.asOfDate)} shows ${formatDecimal(m.units ?: 0.0, 3)}, app has ${formatDecimal(m.calculatedUnits ?: 0.0, 3)} · Review",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
             if (canRemove) {

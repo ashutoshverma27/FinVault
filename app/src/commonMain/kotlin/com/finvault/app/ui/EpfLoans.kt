@@ -57,11 +57,8 @@ import com.finvault.app.platform.shortLabel
 import com.finvault.app.platform.toLocalDate
 import com.finvault.app.platform.today
 
-/** Net-worth value of all EPF accounts today (employee + employer + estimated interest). */
-fun epfCountedMinor(accounts: List<EpfAccountEntity>): Long {
-    val now = today()
-    return accounts.sumOf { EpfMath.value(it, now).countedMinor }
-}
+/** Net-worth value of all EPF accounts: confirmed balance only (employee + employer + credits not yet split). */
+fun epfCountedMinor(accounts: List<EpfAccountEntity>): Long = accounts.sumOf { EpfMath.confirmedMinor(it) }
 
 // ---------------------------------------------------------------- EPF
 
@@ -94,25 +91,25 @@ fun EpfSection(
             Text("No EPF added yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         accounts.forEach { account ->
-            val v = EpfMath.value(account, now)
+            val asOf = account.asOfMillis.toLocalDate()
+            val estimate = EpfMath.estimatedInterestMinor(account, now)
             FvCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(account.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    Text(money(v.countedMinor), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(money(EpfMath.confirmedMinor(account)), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
-                Spacer(Modifier.height(10.dp))
-                EpfLine("Employee share", v.employeeMinor, "counted")
-                EpfLine("Employer share", v.employerMinor, "counted")
-                if (v.interestMinor > 0) EpfLine("Interest (estimated)", v.interestMinor, "counted")
-                EpfLine("Pension (EPS)", v.pensionMinor, "not counted", dim = true)
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                val monthly = account.monthlyEmployeeMinor + account.monthlyEmployerMinor + account.monthlyPensionMinor
-                if (monthly > 0) InfoRow("Added monthly", money(monthly))
-                InfoRow("Interest rate", "${formatDecimal(account.rateBp / 100.0, 2, grouping = false)}%")
-                InfoRow(
-                    if (account.source == "PASSBOOK") "Passbook as of" else "Balance as of",
-                    "${account.asOfMillis.toLocalDate().shortLabel()} ${account.asOfMillis.toLocalDate().year}"
+                Text(
+                    "Confirmed balance · as of ${asOf.shortLabel()} ${asOf.year} · " + if (account.source == "PASSBOOK") "Passbook" else "Manual",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(Modifier.height(10.dp))
+                EpfLine("Employee share", account.employeeMinor, "counted")
+                EpfLine("Employer share", account.employerMinor, "counted")
+                if (account.unsplitMinor != 0L) EpfLine("EPFO credits, split pending", account.unsplitMinor, "counted")
+                EpfLine("Pension (EPS)", account.pensionMinor, "not counted", dim = true)
+                if (estimate > 0) EpfLine("Estimated interest", estimate, "not yet credited", dim = true)
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                InfoRow("Interest rate", "${formatDecimal(account.rateBp / 100.0, 2, grouping = false)}%")
                 Row {
                     TextButton(onClick = { editing = account }) { Text("Edit") }
                     TextButton(onClick = { removing = account }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
@@ -122,7 +119,7 @@ fun EpfSection(
         }
         HintList(
             "Get the passbook PDF at passbook.epfindia.gov.in",
-            "Employee + employer share count in net worth",
+            "Only posted EPFO entries count in net worth",
             "Pension (EPS) isn't counted, it's paid monthly"
         )
     }

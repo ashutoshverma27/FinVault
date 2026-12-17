@@ -18,6 +18,10 @@ class PortfolioViewModel : ViewModel() {
     val holdings: StateFlow<List<HoldingEntity>> =
         repository.observeHoldings().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val mfTracking: StateFlow<InvestmentTrackingRepository.MfOverview> =
+        InvestmentTrackingRepository().observeMf()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InvestmentTrackingRepository.MfOverview())
+
     private val gmailConnectedFlow = MutableStateFlow(Platform.hooks.gmailConnected())
     val gmailConnected = gmailConnectedFlow.asStateFlow()
 

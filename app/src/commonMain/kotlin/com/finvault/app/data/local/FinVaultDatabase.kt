@@ -26,7 +26,9 @@ import kotlinx.coroutines.IO
         CardStatementEntity::class,
         CardEntity::class,
         LoanEntity::class,
-        EpfAccountEntity::class
+        EpfAccountEntity::class,
+        InvestmentSnapshotEntity::class,
+        InvestmentTxnEntity::class
     ],
     version = FinVaultDatabase.VERSION,
     exportSchema = true
@@ -53,8 +55,10 @@ abstract class FinVaultDatabase : RoomDatabase() {
 
     abstract fun epfDao(): EpfDao
 
+    abstract fun investmentDao(): InvestmentDao
+
     companion object {
-        const val VERSION = 9
+        const val VERSION = 10
 
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -250,9 +254,49 @@ abstract class FinVaultDatabase : RoomDatabase() {
             }
         }
 
+        /** Opening snapshots + incremental investment / EPF transactions. Existing EPF figures become the opening. */
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE epf_accounts ADD COLUMN unsplitMinor INTEGER NOT NULL DEFAULT 0")
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS investment_snapshots (
+                        id TEXT NOT NULL, kind TEXT NOT NULL, accountRef TEXT NOT NULL, isin TEXT, folio TEXT, name TEXT,
+                        asOfDate TEXT NOT NULL, units REAL, employeeMinor INTEGER, employerMinor INTEGER, pensionMinor INTEGER,
+                        source TEXT NOT NULL, role TEXT NOT NULL, calculatedUnits REAL, calculatedMinor INTEGER,
+                        status TEXT NOT NULL, note TEXT NOT NULL, importedAt INTEGER NOT NULL, PRIMARY KEY(id)
+                    )
+                    """
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_investment_snapshots_kind_accountRef ON investment_snapshots (kind, accountRef)")
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS investment_txns (
+                        id TEXT NOT NULL, kind TEXT NOT NULL, accountRef TEXT NOT NULL, isin TEXT, folio TEXT, type TEXT NOT NULL,
+                        tradeDate TEXT NOT NULL, postedDate TEXT NOT NULL, wageMonth TEXT, units REAL, nav REAL, amountMinor INTEGER,
+                        employeeMinor INTEGER, employerMinor INTEGER, pensionMinor INTEGER, source TEXT NOT NULL, sourceRef TEXT,
+                        status TEXT NOT NULL, estimated INTEGER NOT NULL, replacedBy TEXT, ledgerTransactionId TEXT,
+                        note TEXT NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(id)
+                    )
+                    """
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS index_investment_txns_kind_accountRef ON investment_txns (kind, accountRef)")
+                connection.execSQL(
+                    """
+                    INSERT OR IGNORE INTO investment_snapshots
+                        (id, kind, accountRef, name, asOfDate, employeeMinor, employerMinor, pensionMinor, source, role, status, note, importedAt)
+                    SELECT 'EPF|' || id || '|opening', 'EPF', id, label, date(asOfMillis / 1000, 'unixepoch', 'localtime'),
+                        employeeMinor, employerMinor, pensionMinor, CASE source WHEN 'PASSBOOK' THEN 'PASSBOOK' ELSE 'MANUAL' END,
+                        'OPENING', 'OPENING', 'Balance on the device before incremental tracking', CAST(strftime('%s','now') AS INTEGER) * 1000
+                    FROM epf_accounts
+                    """
+                )
+            }
+        }
+
         private val database: FinVaultDatabase by lazy {
             databaseBuilder()
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()

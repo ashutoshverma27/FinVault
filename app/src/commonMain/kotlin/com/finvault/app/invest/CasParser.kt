@@ -1,5 +1,8 @@
 package com.finvault.app.invest
 
+import kotlin.math.abs
+import kotlin.math.roundToLong
+
 
 /** A holding read from a CAS statement's text. */
 data class CasHolding(
@@ -146,6 +149,158 @@ object CasParser {
         }
         return best.values.toList()
     }
+
+    // ------------------------------------------------------------ statement + transactions
+
+    data class CasTxn(
+        val date: kotlinx.datetime.LocalDate,
+        val description: String,
+        /** PURCHASE, SIP, REDEMPTION, SWITCH_IN, SWITCH_OUT, DIV_REINVEST, BONUS, TRANSFER_IN, TRANSFER_OUT */
+        val type: String,
+        val amountMinor: Long?,
+        /** Positive; [type] gives the direction. */
+        val units: Double,
+        val nav: Double?,
+        val balanceAfter: Double?
+    )
+
+    data class CasScheme(
+        val folio: String?,
+        val isin: String,
+        val name: String,
+        val openingUnits: Double?,
+        val closingUnits: Double,
+        val nav: Double?,
+        val navDate: kotlinx.datetime.LocalDate?,
+        val txns: List<CasTxn>
+    )
+
+    data class CasStatement(
+        val periodStart: kotlinx.datetime.LocalDate?,
+        val periodEnd: kotlinx.datetime.LocalDate?,
+        val schemes: List<CasScheme>
+    )
+
+    private val periodPattern = Regex(
+        """(?i)\b([0-9]{1,2}[-/ ](?:[A-Za-z]{3,9}|[0-9]{2})[-/ ][0-9]{4})\s*(?:to|till|-|–)\s*([0-9]{1,2}[-/ ](?:[A-Za-z]{3,9}|[0-9]{2})[-/ ][0-9]{4})\b"""
+    )
+    private val folioPattern = Regex("""(?i)\bfolio\s*(?:no\.?|number)?\s*[:.]?\s*([0-9][0-9 /]{2,24}[0-9])""")
+    private val openingUnitsPattern = Regex("""(?i)opening\s+unit\s+balance\s*:?\s*([0-9][0-9,]*\.?[0-9]*)""")
+    private val txnDatePattern = Regex("""^([0-9]{2}[-/](?:[A-Za-z]{3}|[0-9]{2})[-/][0-9]{4})\s+(.*)$""")
+    private val signedNumber = Regex("""\(?-?[0-9][0-9,]*\.[0-9]+\)?|\(?-?[0-9]{1,3}(?:,[0-9]{2,3})+\)?""")
+
+    /** Day the CAS balances are as of: the period end ("01-Nov-2026 To 30-Nov-2026" → 30 Nov). */
+    fun statementPeriod(text: String): Pair<kotlinx.datetime.LocalDate?, kotlinx.datetime.LocalDate?> {
+        val m = periodPattern.find(text.replace(Regex("""\s+"""), " ")) ?: return null to null
+        return parseCasDate(m.groupValues[1]) to parseCasDate(m.groupValues[2])
+    }
+
+    /** "30-Nov-2026", "30/11/2026", "30 Nov 2026", "30-November-2026". */
+    fun parseCasDate(text: String): kotlinx.datetime.LocalDate? {
+        val parts = text.trim().split(Regex("[-/ ]")).filter { it.isNotEmpty() }
+        if (parts.size != 3) return null
+        val day = parts[0].toIntOrNull() ?: return null
+        val year = parts[2].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull() ?: com.finvault.app.platform.MONTH_NAMES
+            .indexOfFirst { it.take(3).equals(parts[1].take(3), ignoreCase = true) }.takeIf { it >= 0 }?.plus(1) ?: return null
+        return runCatching { kotlinx.datetime.LocalDate(year, month, day) }.getOrNull()
+    }
+
+    /** Transaction type from a CAS / RTA description. */
+    fun txnType(description: String, outflow: Boolean): String? {
+        val d = description.lowercase()
+        return when {
+            "stamp duty" in d || "stt" == d.trim() || "tds" in d -> null
+            "switch" in d && (outflow || "out" in d || "switched out" in d) -> "SWITCH_OUT"
+            "switch" in d -> "SWITCH_IN"
+            Regex("redemption|redeem|repurchase|withdraw|\\bswp\\b").containsMatchIn(d) -> "REDEMPTION"
+            Regex("reinvest|idcw.*re-?invest|dividend").containsMatchIn(d) && !outflow -> "DIV_REINVEST"
+            "bonus" in d -> "BONUS"
+            Regex("transfer.?in|transmission in").containsMatchIn(d) -> "TRANSFER_IN"
+            Regex("transfer.?out|transmission out").containsMatchIn(d) -> "TRANSFER_OUT"
+            Regex("\\bsip\\b|systematic").containsMatchIn(d) && !outflow -> "SIP"
+            Regex("purchase|allot|nfo|investment").containsMatchIn(d) && !outflow -> "PURCHASE"
+            outflow -> "REDEMPTION"
+            else -> null
+        }
+    }
+
+    /**
+     * Folio + scheme blocks of a detailed CAMS / KFintech / MF Central CAS, with their transactions:
+     * "Folio No: 1234567 / 89" … "<scheme> - ISIN: INF…" … "Opening Unit Balance: 100.000"
+     * "02-Dec-2026 Systematic Investment Purchase 3,500.00 19.419 180.2340 119.419" …
+     * "Closing Unit Balance: 119.419 NAV on 30-Nov-2026: INR 181.10".
+     * Amount / units of redemptions are often in brackets.
+     */
+    fun parseStatement(text: String): CasStatement {
+        val (start, end) = statementPeriod(text)
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val schemes = mutableListOf<CasScheme>()
+        var folio: String? = null
+        var isin: String? = null
+        var name = ""
+        var opening: Double? = null
+        var units: Double? = null
+        var txns = mutableListOf<CasTxn>()
+
+        for ((index, line) in lines.withIndex()) {
+            folioPattern.find(line)?.let { folio = it.groupValues[1].replace(" ", "") }
+            val isinMatch = isinPattern.find(line)
+            if (isinMatch != null && isinMatch.value.startsWith("INF") && line.contains("ISIN", ignoreCase = true)) {
+                isin = isinMatch.value
+                name = schemeName(line, lines.getOrNull(index - 1))
+                opening = null; units = null; txns = mutableListOf()
+                continue
+            }
+            if (isin == null) continue
+            openingUnitsPattern.find(line)?.let { opening = toDouble(it.groupValues[1]) }
+            txnRow(line)?.let { txns += it }
+            closingUnitsPattern.find(line)?.let { units = toDouble(it.groupValues[1]) }
+            val nav = navPattern.find(line)
+            val closing = units
+            if (closing != null && (nav != null || lines.getOrNull(index + 1)?.let { navPattern.containsMatchIn(it) } != true)) {
+                schemes += CasScheme(
+                    folio = folio, isin = isin!!, name = name, openingUnits = opening, closingUnits = closing,
+                    nav = nav?.groupValues?.get(2)?.let(::toDouble), navDate = nav?.groupValues?.get(1)?.let(::parseCasDate),
+                    txns = txns.toList()
+                )
+                isin = null; units = null; opening = null; txns = mutableListOf()
+            }
+        }
+        return CasStatement(start, end, schemes)
+    }
+
+    /** One dated transaction row, or null (headers, stamp duty, text). */
+    fun txnRow(line: String): CasTxn? {
+        val m = txnDatePattern.find(line) ?: return null
+        val date = parseCasDate(m.groupValues[1]) ?: return null
+        val rest = m.groupValues[2]
+        val numbers = signedNumber.findAll(rest).toList()
+        if (numbers.size < 2) return null
+        val description = rest.substring(0, numbers.first().range.first).trim().trimEnd('-', '*').trim()
+        val values = numbers.map { n ->
+            val t = n.value
+            val negative = t.startsWith("(") || t.startsWith("-")
+            val v = t.trim('(', ')', '-').replace(",", "").toDoubleOrNull() ?: return null
+            if (negative) -v else v
+        }
+        // Amount, Units, NAV, Unit balance (last column may be missing).
+        val (amount, unitsSigned, nav, balance) = when {
+            values.size >= 4 -> values.takeLast(4).let { Quad(it[0], it[1], it[2], it[3]) }
+            values.size == 3 -> Quad(values[0], values[1], values[2], null)
+            else -> Quad(values[0], values[1], null, null)
+        }
+        if (nav != null && nav > 0 && abs(abs(amount) - abs(unitsSigned) * nav) > maxOf(2.0, abs(amount) * 0.02)) {
+            // Columns didn't line up as amount / units / NAV: not a unit transaction row.
+            return null
+        }
+        if (abs(unitsSigned) < 0.0005) return null
+        val outflow = unitsSigned < 0 || amount < 0
+        val type = txnType(description, outflow) ?: return null
+        return CasTxn(date, description.take(80), type, (abs(amount) * 100).roundToLong(), abs(unitsSigned), nav, balance)
+    }
+
+    private data class Quad(val a: Double, val b: Double, val c: Double?, val d: Double?)
 
     /** Equity ISINs present in the text (to tell "no stocks" apart from "stocks not readable"). */
     fun stockIsinCount(text: String): Int =

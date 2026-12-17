@@ -652,4 +652,49 @@ interface EpfDao {
 
     @Query("DELETE FROM epf_accounts WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("SELECT * FROM epf_accounts WHERE id = :id")
+    suspend fun get(id: String): EpfAccountEntity?
+
+    @Query("SELECT * FROM epf_accounts")
+    suspend fun getAll(): List<EpfAccountEntity>
+}
+
+
+@Dao
+interface InvestmentDao {
+    @Query("SELECT * FROM investment_snapshots WHERE kind = :kind")
+    suspend fun snapshots(kind: String): List<InvestmentSnapshotEntity>
+
+    @Query("SELECT * FROM investment_snapshots ORDER BY importedAt DESC")
+    fun observeSnapshots(): Flow<List<InvestmentSnapshotEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSnapshot(snapshot: InvestmentSnapshotEntity)
+
+    @Query("SELECT * FROM investment_txns WHERE kind = :kind")
+    suspend fun txns(kind: String): List<InvestmentTxnEntity>
+
+    @Query("SELECT * FROM investment_txns ORDER BY postedDate DESC")
+    fun observeTxns(): Flow<List<InvestmentTxnEntity>>
+
+    @Query("SELECT * FROM investment_txns WHERE id = :id")
+    suspend fun txn(id: String): InvestmentTxnEntity?
+
+    /** Insert only if new: the id is the de-duplication key. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTxn(txn: InvestmentTxnEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTxn(txn: InvestmentTxnEntity)
+
+    @Query("DELETE FROM investment_snapshots WHERE kind = :kind AND accountRef = :accountRef")
+    suspend fun deleteSnapshots(kind: String, accountRef: String)
+
+    @Query("DELETE FROM investment_txns WHERE kind = :kind AND accountRef = :accountRef")
+    suspend fun deleteTxns(kind: String, accountRef: String)
+
+    /** Money moved into the investments account (SIP / broker debits), at cost. */
+    @Query("SELECT * FROM financial_transactions WHERE toAccountId = :investments AND type = 'TRANSFER' AND occurredAt >= :since")
+    suspend fun investmentDebits(investments: String, since: Long): List<FinancialTransactionEntity>
 }

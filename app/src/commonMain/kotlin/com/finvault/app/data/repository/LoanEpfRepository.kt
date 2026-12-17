@@ -100,10 +100,13 @@ class LoanEpfRepository(
 
     suspend fun saveEpf(account: EpfAccountEntity) = withContext(Dispatchers.IO) {
         require(account.employeeMinor >= 0 && account.employerMinor >= 0 && account.pensionMinor >= 0) { "Balances can't be negative." }
-        database.epfDao().upsert(account)
+        com.finvault.app.invest.InvestmentTrackingRepository(database).manualEpf(account)
     }
 
-    suspend fun deleteEpf(id: String) = withContext(Dispatchers.IO) { database.epfDao().delete(id) }
+    suspend fun deleteEpf(id: String) = withContext(Dispatchers.IO) {
+        database.epfDao().delete(id)
+        com.finvault.app.invest.InvestmentTrackingRepository(database).deleteEpf(id)
+    }
 
     /** Reads an EPFO passbook PDF and saves (or updates) that member account. */
     suspend fun importPassbook(pdf: ByteArray, password: String = ""): EpfAccountEntity = withContext(Dispatchers.Default) {
@@ -122,8 +125,9 @@ class LoanEpfRepository(
             monthlyPensionMinor = book.monthlyPensionMinor,
             source = "PASSBOOK"
         )
-        withContext(Dispatchers.IO) { database.epfDao().upsert(account) }
-        account
+        val tracking = com.finvault.app.invest.InvestmentTrackingRepository(database)
+        tracking.importPassbook(book, account)
+        withContext(Dispatchers.IO) { database.epfDao().get(id) } ?: account
     }
 
     companion object {

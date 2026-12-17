@@ -130,6 +130,7 @@ fun FinVaultApp(
 ) {
     val accountHealth by viewModel.accountHealth.collectAsStateWithLifecycle()
     val holdings by portfolioViewModel.holdings.collectAsStateWithLifecycle()
+    val mfTracking by portfolioViewModel.mfTracking.collectAsStateWithLifecycle()
     val portfolioBusy by portfolioViewModel.busy.collectAsStateWithLifecycle()
     val portfolioRefreshing by portfolioViewModel.refreshing.collectAsStateWithLifecycle()
     val balances by viewModel.balances.collectAsStateWithLifecycle()
@@ -384,6 +385,7 @@ fun FinVaultApp(
 
                     Tab.PORTFOLIO.name -> com.finvault.app.ui.PortfolioScreen(
                         holdings = holdings,
+                        mfTracking = mfTracking,
                         busy = portfolioBusy,
                         contentPadding = padding,
                         onImportCas = { pdf, password ->

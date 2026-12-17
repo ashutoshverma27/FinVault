@@ -839,6 +839,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      * "statement generated" or a due date makes it a bill (not every "outstanding ₹X").
      */
     suspend fun captureStatement(sender: String, body: String, receivedAt: Long, isTransaction: Boolean = false): Boolean {
+        val tracking = com.finvault.app.invest.InvestmentTrackingRepository(database)
+        runCatching { tracking.captureEpfo(sender, body, receivedAt) || tracking.captureAllotment(sender, body, receivedAt, isEmail = sender.contains('@')) }
         val bank = SmsTransactionMapper.knownBank(sender)
             ?: SmsTransactionMapper.bankFor(sender, body)
                 .takeIf { SmsTransactionMapper.isBankName(it) && !SmsRules.isPersonalNumber(sender) }

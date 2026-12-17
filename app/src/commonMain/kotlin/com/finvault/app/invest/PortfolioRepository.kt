@@ -38,7 +38,8 @@ data class CasImportResult(
     val mutualFunds: Int,
     val stocks: Int,
     /** Stock ISINs seen in the PDF whose quantity couldn't be read. */
-    val unreadableStocks: Int = 0
+    val unreadableStocks: Int = 0,
+    val tracking: InvestmentTrackingRepository.ImportSummary? = null
 )
 
 class PortfolioRepository {
@@ -79,17 +80,22 @@ class PortfolioRepository {
                 source = source
             )
         }
+        val stockHoldings = holdings.filter { it.assetType != "MF" }
         database.withTransaction {
-            holdings.map { it.assetType }.distinct().forEach { dao.deleteImported(it) }
-            dao.upsertAll(holdings)
+            stockHoldings.map { it.assetType }.distinct().forEach { dao.deleteImported(it) }
+            dao.upsertAll(stockHoldings)
         }
+        val tracking = if (parsed.any { it.assetType == "MF" })
+            InvestmentTrackingRepository(database).importCas(CasParser.parseStatement(text), parsed, source)
+        else null
         // Bring prices up to today straight away; ignore network failures here.
         runCatching { refreshPrices() }
         val stocks = holdings.count { it.assetType == "STOCK" }
         CasImportResult(
             mutualFunds = holdings.count { it.assetType == "MF" },
             stocks = stocks,
-            unreadableStocks = (CasParser.stockIsinCount(text) - stocks).coerceAtLeast(0)
+            unreadableStocks = (CasParser.stockIsinCount(text) - stocks).coerceAtLeast(0),
+            tracking = tracking
         )
     }
 
