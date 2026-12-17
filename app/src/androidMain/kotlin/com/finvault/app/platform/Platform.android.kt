@@ -8,7 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.useWriterConnection
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.finvault.app.data.local.DebugSchemaReconciler
 import com.finvault.app.data.local.FinVaultDatabase
+import kotlinx.coroutines.runBlocking
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
@@ -30,6 +34,13 @@ actual fun keyValueStore(name: String): KeyValueStore {
 
 actual fun databaseBuilder(): RoomDatabase.Builder<FinVaultDatabase> {
     val context = AndroidPlatform.context
+    DebugSchemaReconciler.prepare(context, "finvault.db") { ref ->
+        val db = Room.databaseBuilder<FinVaultDatabase>(context, ref.absolutePath)
+            .setDriver(BundledSQLiteDriver())
+            .build()
+        runBlocking { db.useWriterConnection { } }
+        db.close()
+    }
     return Room.databaseBuilder<FinVaultDatabase>(context, context.getDatabasePath("finvault.db").absolutePath)
 }
 

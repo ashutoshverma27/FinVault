@@ -64,6 +64,7 @@ under the right section, with the enforcing code location. Update existing lines
 
 ## Safety / data
 - Never store OTP / verification messages; ignore promos, reminders, failed txns.
+- Debug builds: switching git branches must never crash or wipe the on-device DB; fresh emulator DBs get sample data. — `androidMain/.../data/local/DebugSchemaReconciler.kt`, `DebugSeedData.kt`, called from `platform/Platform.android.kt` (`databaseBuilder`)
 
 ## When you change detection rules
 - Bump `SMS_MAPPING_VERSION` in `FinanceViewModel` so existing auto-added SMS are re-posted
