@@ -1075,6 +1075,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 minDueMinor = null, dueDateMillis = null, statementAtMillis = now, source = "Manual"
             )
         )
+        if (database.accountDao().getAccount(cardId)?.accountType == "LIABILITY") setAccountBalance(cardId, dueMinor)
     }
 
     suspend fun addManualAccount(isCard: Boolean, bank: String, last4: String, amountMinor: Long, billingDay: Int?): String =

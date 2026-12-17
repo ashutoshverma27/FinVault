@@ -27,6 +27,7 @@ under the right section, with the enforcing code location. Update existing lines
 - Refunds / reversals reduce spending in the original category; not income.
 
 ## Credit card dues
+- A card due the user enters (Add card, "Amount due · tap to update") also sets the card's liability balance via an ADJUSTMENT (never spending), so Liabilities / net worth include it and paying that bill brings the card to 0, not below. — `FinVaultRepository.setCardDue`
 - Cards bill **monthly**. Due = current bill (unpaid part) + spends since the last billing date —
   never spends since an old statement or old payment. With no info, look back at most one month.
 - **User must never have to enter billing / due dates.** Detect them from statement and due-reminder
@@ -118,6 +119,13 @@ under the right section, with the enforcing code location. Update existing lines
 - "Not mine" moves the account's transactions into that bank's one account (or generic Bank / Card), and
   future alerts with that number go there. Accounts left with no transactions and no bill are deleted on
   re-map. — `setAccountMine`, `removeEmptyAccounts`
+
+## Forward-only intelligence
+- Tracking starts at activation (first launch, or the first recorded entry if earlier, e.g. a restored backup); no history import is needed. — `finance/Activation.kt`, `MonthlyFinanceViewModel.activatedAt`
+- Baselines use only full calendar months tracked after activation: the 6-month "Avg" needs ≥1 full month, else "Not enough data yet"; "% vs last month" needs last month fully tracked, else "Comparison from <Mon>". Months before activation show no bar; card shows "Tracking since <date>". — `ui/InsightsScreen.kt` (`SummaryCard`, `TrendCard`)
+- Entries dated before activation update balances and Activity but never baselines. — same
+- Never invent patterns: when data is insufficient, say so instead of showing a number.
+- Forward-only = user sets opening balances / card dues manually once, then SMS, Gmail and notifications keep everything updated. SMS and mail **before activation (first launch) are never read or imported**: every inbox query and Gmail search is bounded to activation. Live SMS (`RECEIVE_SMS`) and notifications are new by nature. — `SmsImportWorker.query`, `GmailSync.trackingStartSeconds`, `Features.AUTO_IMPORT = true`, manifest SMS permissions
 
 ## Portfolio
 - Mutual funds go under the **MF** tab. ETFs, even with an "INF" ISIN in a demat (CDSL / NSDL) CAS, are

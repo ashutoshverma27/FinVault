@@ -114,6 +114,9 @@ interface MonthlyOverviewDao {
         endMillis: Long
     ): Flow<List<MonthlyTrendRow>>
 
+    @Query("SELECT MIN(createdAt) FROM financial_transactions")
+    fun observeFirstRecordedAt(): Flow<Long?>
+
     @Query(
         """
         SELECT

@@ -152,6 +152,7 @@ fun FinVaultApp(
     val summary by monthlyViewModel.summary.collectAsStateWithLifecycle()
     val categories by monthlyViewModel.categories.collectAsStateWithLifecycle()
     val trend by monthlyViewModel.spendingTrend.collectAsStateWithLifecycle()
+    val activatedAt by monthlyViewModel.activatedAt.collectAsStateWithLifecycle()
     val monthPendingSms by monthlyViewModel.pendingSmsSummary.collectAsStateWithLifecycle()
     val monthTransactions by monthlyViewModel.monthTransactions.collectAsStateWithLifecycle()
 
@@ -345,6 +346,7 @@ fun FinVaultApp(
                         summary = summary,
                         categories = categories,
                         trend = trend,
+                        activatedAt = activatedAt,
                         pendingSms = if (Features.AUTO_IMPORT) monthPendingSms else monthPendingSms.copy(pendingCount = 0),
                         monthTransactions = monthTransactions,
                         contentPadding = padding,

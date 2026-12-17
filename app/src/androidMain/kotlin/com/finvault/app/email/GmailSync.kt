@@ -34,7 +34,6 @@ object GmailSync {
     private const val KEY_CONNECTED = "connected"
     private const val KEY_LAST_SYNC = "last_sync_seconds"
     private const val KEY_NEEDS_RECONNECT = "needs_reconnect"
-    private const val FIRST_SYNC_DAYS = 180
     private const val PAGE_SIZE = 250
     private const val PARALLEL_FETCHES = 10
     private const val RECENT_PAGE_SIZE = 50
@@ -145,7 +144,7 @@ object GmailSync {
             val token = silentToken(context) ?: return@withContext 0
             val p = prefs(context)
             val now = System.currentTimeMillis() / 1000
-            val since = p.getLong(KEY_LAST_RECENT, now - 2 * 86_400) - 3_600
+            val since = maxOf(p.getLong(KEY_LAST_RECENT, now - 2 * 86_400) - 3_600, trackingStartSeconds())
             val page = listPage(token, "$QUERY after:$since", null, RECENT_PAGE_SIZE)
             val database = FinVaultDatabase.getInstance()
             val (_, stored) = process(token, page.ids, database)
@@ -155,6 +154,9 @@ object GmailSync {
             stored
         }
     }
+
+    /** Mail is read only from activation on; earlier mail is never imported. */
+    private fun trackingStartSeconds(): Long = com.finvault.app.finance.Activation.firstLaunchMillis() / 1000
 
     private suspend fun process(token: String, ids: List<String>, database: FinVaultDatabase): Pair<Int, Int> {
         val mails = coroutineScope {
@@ -194,7 +196,7 @@ object GmailSync {
         if (p.getString(KEY_BACKLOG_QUERY, null) == null) {
             val last = p.getLong(KEY_LAST_SYNC, 0L)
             // Overlap a day so late-delivered mail isn't missed; duplicates are filtered.
-            val window = if (last > 0) "after:${last - 86_400}" else "newer_than:${FIRST_SYNC_DAYS}d"
+            val window = "after:${maxOf(if (last > 0) last - 86_400 else 0L, trackingStartSeconds())}"
             p.edit()
                 .putString(KEY_BACKLOG_QUERY, "$QUERY $window")
                 .putLong(KEY_BACKLOG_STARTED, System.currentTimeMillis() / 1000)

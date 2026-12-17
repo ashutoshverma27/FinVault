@@ -317,11 +317,12 @@ class SmsImportWorker(
         // framework, which sorts by date ASCENDING and broke pagination.
         //
         // Only the inbox is read: sent messages and drafts are not bank alerts.
+        val since = com.finvault.app.finance.Activation.firstLaunchMillis()
         val cursor = applicationContext.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
             projection,
-            selection,
-            selectionArgs,
+            "${Telephony.Sms.DATE} >= ?" + (selection?.let { " AND ($it)" } ?: ""),
+            arrayOf(since.toString()) + (selectionArgs ?: emptyArray()),
             sortOrder
         ) ?: throw IllegalStateException("Could not read SMS provider.")
 

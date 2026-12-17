@@ -84,6 +84,17 @@ class MonthlyFinanceViewModel : ViewModel() {
             emptyList<MonthlyTrendRow>()
         )
 
+    private val firstLaunchMillis = com.finvault.app.finance.Activation.firstLaunchMillis()
+
+    val activatedAt = dao.observeFirstRecordedAt()
+        .map { com.finvault.app.finance.Activation.resolve(firstLaunchMillis, it) }
+        .distinctUntilChanged()
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            firstLaunchMillis
+        )
+
     val pendingSmsSummary = monthFlow
         .flatMapLatest { month ->
             dao.observePendingSmsSummary(

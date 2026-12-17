@@ -61,7 +61,11 @@ import com.finvault.app.data.local.MonthlyPendingSmsSummary
 import com.finvault.app.data.local.MonthlySummary
 import com.finvault.app.data.local.MonthlyTrendRow
 import com.finvault.app.data.local.TransactionListItem
+import com.finvault.app.finance.Activation
 import com.finvault.app.platform.addMonths
+import com.finvault.app.platform.dayMonthLabel
+import com.finvault.app.platform.monthNumberCompat
+import com.finvault.app.platform.toLocalDate
 import com.finvault.app.platform.label
 import com.finvault.app.platform.monthName
 import com.finvault.app.platform.monthShort
@@ -75,6 +79,7 @@ fun InsightsScreen(
     summary: MonthlySummary,
     categories: List<MonthlyCategoryTotal>,
     trend: List<MonthlyTrendRow>,
+    activatedAt: Long,
     pendingSms: MonthlyPendingSmsSummary,
     monthTransactions: List<TransactionListItem>,
     contentPadding: PaddingValues,
@@ -88,6 +93,9 @@ fun InsightsScreen(
     val trendByMonth = trend.associate { it.monthKey to it.expenseMinor }
     val chartMonths = (5 downTo 0).map { trendWindowEnd(month).addMonths(-it) }
     val previousExpense = trendByMonth[month.addMonths(-1).toString()] ?: 0L
+    val comparableFrom = Activation.firstComparableMonth(activatedAt)
+    val activationMonth = Activation.activationMonth(activatedAt)
+    val comparisonNote = if (month >= activationMonth && month < comparableFrom) "Comparison from ${monthShort(comparableFrom.monthNumberCompat)}" else null
     var sort by rememberSaveable { mutableStateOf(TransactionSort.NEWEST) }
     var openCategory by remember { mutableStateOf<MonthlyCategoryTotal?>(null) }
     var openMetric by remember { mutableStateOf<String?>(null) }
@@ -108,7 +116,7 @@ fun InsightsScreen(
             MonthSwitcher(month = month, onPrevious = onPreviousMonth, onNext = onNextMonth)
         }
 
-        item { Box(Modifier.animateContentSize()) { SummaryCard(summary, previousExpense, onIncomeClick = { openMetric = "INCOME" }, onInvestedClick = { openMetric = "INVESTED" }) } }
+        item { Box(Modifier.animateContentSize()) { SummaryCard(summary, previousExpense.takeIf { month >= comparableFrom } ?: 0L, comparisonNote, onIncomeClick = { openMetric = "INCOME" }, onInvestedClick = { openMetric = "INVESTED" }) } }
 
         if (pendingSms.pendingCount > 0) {
             item { PendingSmsCard(pendingSms, onOpenSms) }
@@ -121,7 +129,9 @@ fun InsightsScreen(
         item {
             TrendCard(
                 months = chartMonths,
-                values = chartMonths.map { trendByMonth[it.toString()] ?: 0L },
+                values = chartMonths.map { if (it < activationMonth) null else trendByMonth[it.toString()] ?: 0L },
+                fullMonths = chartMonths.map { Activation.isFullTrackedMonth(it, activatedAt) },
+                trackingSince = activatedAt.toLocalDate().dayMonthLabel(withYear = true),
                 selected = month,
                 onSelect = onSelectMonth
             )
@@ -315,6 +325,7 @@ private fun TransactionListSheet(
 private fun SummaryCard(
     summary: MonthlySummary,
     previousExpense: Long,
+    comparisonNote: String?,
     onIncomeClick: () -> Unit,
     onInvestedClick: () -> Unit
 ) {
@@ -333,7 +344,8 @@ private fun SummaryCard(
                 modifier = Modifier.weight(1f, fill = false)
             )
             Spacer(Modifier.width(10.dp))
-            ChangePill(summary.expenseMinor, previousExpense)
+            if (comparisonNote != null) Pill(text = comparisonNote, color = FvColors.Slate)
+            else ChangePill(summary.expenseMinor, previousExpense)
         }
 
         Spacer(Modifier.height(16.dp))
@@ -623,13 +635,15 @@ private fun CategoryCard(
 @Composable
 private fun TrendCard(
     months: List<YearMonth>,
-    values: List<Long>,
+    values: List<Long?>,
+    fullMonths: List<Boolean>,
+    trackingSince: String,
     selected: YearMonth,
     onSelect: (YearMonth) -> Unit
 ) {
-    val max = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-    val nonZero = values.filter { it > 0 }
-    val average = if (nonZero.isEmpty()) 0L else nonZero.sum() / nonZero.size
+    val max = values.filterNotNull().maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    val baseline = values.filterIndexed { index, _ -> fullMonths[index] }.filterNotNull()
+    val average = if (baseline.isEmpty()) null else baseline.sum() / baseline.size
 
     FvCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -639,12 +653,10 @@ private fun TrendCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
             )
-            if (average > 0) {
-                Pill(
-                    text = "Avg ${money(average, compact = true)}",
-                    color = FvColors.Slate
-                )
-            }
+            Pill(
+                text = if (average == null) "Not enough data yet" else "Avg ${money(average, compact = true)}",
+                color = FvColors.Slate
+            )
         }
         Spacer(Modifier.height(18.dp))
 
@@ -656,7 +668,8 @@ private fun TrendCard(
             verticalAlignment = Alignment.Bottom
         ) {
             months.forEachIndexed { index, month ->
-                val value = values[index]
+                val tracked = values[index] != null
+                val value = values[index] ?: 0L
                 val isSelected = month == selected
                 val fraction by androidx.compose.animation.core.animateFloatAsState(
                     (value.toFloat() / max).coerceIn(0f, 1f),
@@ -688,7 +701,7 @@ private fun TrendCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .fillMaxHeight(fraction.coerceAtLeast(0.03f))
+                            .fillMaxHeight(if (tracked) fraction.coerceAtLeast(0.03f) else 0f)
                             .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
                             .background(barColor)
                     )
@@ -703,6 +716,11 @@ private fun TrendCard(
             }
         }
         Spacer(Modifier.height(4.dp))
+        Text(
+            "Tracking since $trackingSince",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Text(
             "Tap a month to view it.",
             style = MaterialTheme.typography.labelSmall,
