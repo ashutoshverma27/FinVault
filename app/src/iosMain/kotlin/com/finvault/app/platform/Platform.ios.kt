@@ -62,6 +62,9 @@ actual fun pdfText(bytes: ByteArray, password: String): String {
 actual fun rememberPdfPicker(onPicked: (ByteArray?) -> Unit): () -> Unit = rememberDocumentPicker(listOf(UTTypePDF), onPicked)
 
 @Composable
+actual fun rememberReportPicker(onPicked: (ByteArray?) -> Unit): () -> Unit = rememberDocumentPicker(listOf(UTTypeData), onPicked)
+
+@Composable
 actual fun rememberBackupPicker(onPicked: (ByteArray?) -> Unit): () -> Unit = rememberDocumentPicker(listOf(UTTypeData), onPicked)
 
 /** iOS needs no storage permission (local backup isn't offered there yet). */

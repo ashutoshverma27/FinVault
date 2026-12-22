@@ -24,7 +24,7 @@ object LocalBackup {
         if (!hooks.localBackupSupported()) { _offer.value = Offer.NONE; return }
         val hasData = FinVaultDatabase.getInstance().useReaderConnection { c ->
             c.usePrepared(
-                "SELECT (SELECT COUNT(*) FROM journal_entries) + (SELECT COUNT(*) FROM holdings) + (SELECT COUNT(*) FROM cards)"
+                "SELECT (SELECT COUNT(*) FROM journal_entries) + (SELECT COUNT(*) FROM holdings) + (SELECT COUNT(*) FROM cards) + (SELECT COUNT(*) FROM personal_reports)"
             ) { it.step(); it.getLong(0) } > 0
         }
         if (hasData) prefs.putInt(RESTORE_DONE, 1)

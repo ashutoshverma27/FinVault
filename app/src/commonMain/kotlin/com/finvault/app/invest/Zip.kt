@@ -4,7 +4,7 @@ package com.finvault.app.invest
 object Zip {
 
     /** Bytes of the first entry whose name matches [accept], or null. */
-    fun firstEntry(zip: ByteArray, accept: (String) -> Boolean): ByteArray? {
+    fun firstEntry(zip: ByteArray, maxBytes: Int = Int.MAX_VALUE, accept: (String) -> Boolean): ByteArray? {
         // Central directory has reliable sizes even when local headers use data descriptors.
         val eocd = (zip.size - 22 downTo maxOf(0, zip.size - 65_557)).firstOrNull { u32(zip, it) == 0x06054b50L }
             ?: return null
@@ -20,11 +20,12 @@ object Zip {
             val local = u32(zip, p + 42).toInt()
             val name = zip.copyOfRange(p + 46, p + 46 + nameLen).decodeToString()
             if (accept(name)) {
+                require(size in 0..maxBytes && compressed in 0..zip.size)
                 val start = local + 30 + u16(zip, local + 26) + u16(zip, local + 28)
                 val data = zip.copyOfRange(start, start + compressed)
                 return when (method) {
-                    0 -> data
-                    8 -> Inflater(data, size).inflate()
+                    0 -> data.also { require(it.size <= maxBytes) }
+                    8 -> Inflater(data, size, maxBytes).inflate()
                     else -> error("Unsupported zip compression $method")
                 }
             }
@@ -38,7 +39,7 @@ object Zip {
 }
 
 /** Raw DEFLATE (RFC 1951) decoder. */
-internal class Inflater(private val input: ByteArray, sizeHint: Int) {
+internal class Inflater(private val input: ByteArray, sizeHint: Int, private val maxBytes: Int = Int.MAX_VALUE) {
     private var pos = 0
     private var bitBuf = 0
     private var bitCnt = 0
@@ -71,6 +72,7 @@ internal class Inflater(private val input: ByteArray, sizeHint: Int) {
     }
 
     private fun put(b: Byte) {
+        require(outLen < maxBytes)
         if (outLen == out.size) out = out.copyOf(out.size * 2)
         out[outLen++] = b
     }

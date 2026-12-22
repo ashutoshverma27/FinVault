@@ -325,8 +325,12 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
 
     private val evidenceCache = HashMap<String, Evidence>()
 
-    private suspend fun evidenceOf(transaction: FinancialTransactionEntity): Evidence {
-        val smsId = transaction.sourceObservationId ?: return Evidence(null, null, null)
+    internal suspend fun statementReference(smsId: String): String? = evidenceOf(smsId).reference
+
+    private suspend fun evidenceOf(transaction: FinancialTransactionEntity): Evidence =
+        transaction.sourceObservationId?.let { evidenceOf(it) } ?: Evidence(null, null, null)
+
+    private suspend fun evidenceOf(smsId: String): Evidence {
         evidenceCache[smsId]?.let { return it }
         val sms = database.smsObservationDao().getById(smsId) ?: return Evidence(null, null, null)
         val parsed = runCatching { SmsParser.parse(com.finvault.app.platform.Platform.hooks.decryptSms(sms.body)) }.getOrNull()

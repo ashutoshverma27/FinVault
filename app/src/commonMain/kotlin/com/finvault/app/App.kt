@@ -119,7 +119,7 @@ private enum class Tab(val label: String, val title: String, val icon: ImageVect
     PORTFOLIO("Wealth", "Wealth", Icons.Rounded.AccountBalance)
 }
 
-private enum class InsightsView(val label: String) { MONTHLY("Overview"), TRANSACTIONS("Transactions") }
+private enum class InsightsView(val label: String) { MONTHLY("Overview"), TRANSACTIONS("Transactions"), REPORTS("Reports") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -134,6 +134,7 @@ fun FinVaultApp(
     val mfTracking by portfolioViewModel.mfTracking.collectAsStateWithLifecycle()
     val portfolioBusy by portfolioViewModel.busy.collectAsStateWithLifecycle()
     val portfolioRefreshing by portfolioViewModel.refreshing.collectAsStateWithLifecycle()
+    val reports by viewModel.reports.collectAsStateWithLifecycle()
     val wealthChange by viewModel.wealthChange.collectAsStateWithLifecycle()
     val balances by viewModel.balances.collectAsStateWithLifecycle()
     val loans by viewModel.loans.collectAsStateWithLifecycle()
@@ -167,6 +168,7 @@ fun FinVaultApp(
         tab = Tab.INSIGHTS
     }
     var hideAmounts by rememberSaveable { mutableStateOf(false) }
+    var statementDraft by remember { mutableStateOf<TransactionDraft?>(null) }
     var showAddSheet by remember { mutableStateOf(false) }
     var reviewingSms by remember { mutableStateOf<SmsObservationEntity?>(null) }
     var editingAutoSms by remember { mutableStateOf<SmsObservationEntity?>(null) }
@@ -332,6 +334,12 @@ fun FinVaultApp(
                         categories = currentMonthCategories
                     )
 
+                    "INSIGHTS_REPORTS" -> com.finvault.app.ui.ReportsScreen(
+                        viewModel, reports, transactions, balances, holdings, activatedAt, padding,
+                        onDraft = { statementDraft = it }, onTransaction = { selectedTransaction = it },
+                        topSlot = { InsightsModeTabs(insightsView) { insightsView = it } }
+                    )
+
                     "INSIGHTS_TRANSACTIONS" -> ActivityScreen(
                         transactions = transactions,
                         contentPadding = padding,
@@ -342,7 +350,7 @@ fun FinVaultApp(
                     "INSIGHTS_MONTHLY" -> InsightsScreen(
                         sources = com.finvault.app.ui.InsightSources(
                             transactions, balances, accountHealth, loans, holdings,
-                            com.finvault.app.ui.epfCountedMinor(epfAccounts), wealthChange
+                            com.finvault.app.ui.epfCountedMinor(epfAccounts), wealthChange, reports
                         ),
                         month = month,
                         summary = summary,
@@ -507,17 +515,18 @@ fun FinVaultApp(
             }
         }
 
-        if (showAddSheet) {
+        if (showAddSheet || statementDraft != null) {
             TransactionSheet(
-                title = "New transaction",
-                draft = remember { TransactionDraft() },
+                title = if (statementDraft != null) "Check transaction type and accounts" else "New transaction",
+                draft = statementDraft ?: remember { TransactionDraft() },
                 accounts = accounts,
                 submitLabel = "Save",
-                onDismiss = { showAddSheet = false },
+                onDismiss = { showAddSheet = false; statementDraft = null },
                 onSubmit = { command, done ->
                     viewModel.addTransaction(command) { result ->
                         result.onSuccess {
                             done(null)
+                            statementDraft = null
                             showAddSheet = false
                             notify("Transaction saved")
                         }.onFailure { done(it.message ?: "Could not save transaction.") }

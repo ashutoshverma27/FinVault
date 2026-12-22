@@ -24,6 +24,9 @@ class PdfPasswordException : IllegalArgumentException("Wrong CAS password")
 @Composable
 expect fun rememberPdfPicker(onPicked: (ByteArray?) -> Unit): () -> Unit
 
+@Composable
+expect fun rememberReportPicker(onPicked: (ByteArray?) -> Unit): () -> Unit
+
 /** Features only one platform has (SMS reading, Gmail). Defaults do nothing. */
 interface PlatformHooks {
     fun decryptSms(body: String): String = body

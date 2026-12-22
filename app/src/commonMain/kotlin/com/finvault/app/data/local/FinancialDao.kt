@@ -99,6 +99,14 @@ interface AccountDao {
 
 @Dao
 interface ReconciliationDao {
+    @Query("""
+        SELECT SUM(j.debitMinor - j.creditMinor) FROM journal_lines j
+        JOIN journal_entries e ON e.id = j.journalEntryId
+        JOIN financial_transactions t ON t.id = e.transactionId
+        WHERE j.accountId = :accountId AND t.occurredAt < :endExclusive
+    """)
+    suspend fun bankBalanceAt(accountId: String, endExclusive: Long): Long?
+
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertStatement(statement: CardStatementEntity)

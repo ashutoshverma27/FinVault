@@ -11,6 +11,8 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import com.finvault.app.platform.databaseBuilder
+import com.finvault.app.reports.ReportDao
+import com.finvault.app.reports.StoredReport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
@@ -29,7 +31,8 @@ import kotlinx.coroutines.IO
         EpfAccountEntity::class,
         InvestmentSnapshotEntity::class,
         InvestmentTxnEntity::class,
-        WealthSnapshot::class
+        WealthSnapshot::class,
+        StoredReport::class
     ],
     version = FinVaultDatabase.VERSION,
     exportSchema = true
@@ -58,9 +61,10 @@ abstract class FinVaultDatabase : RoomDatabase() {
 
     abstract fun investmentDao(): InvestmentDao
     abstract fun wealthSnapshotDao(): WealthSnapshotDao
+    abstract fun reportDao(): ReportDao
 
     companion object {
-        const val VERSION = 11
+        const val VERSION = 12
 
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -308,9 +312,19 @@ abstract class FinVaultDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    """CREATE TABLE IF NOT EXISTS personal_reports (
+                        id TEXT NOT NULL PRIMARY KEY, data TEXT NOT NULL, importedAt INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
         private val database: FinVaultDatabase by lazy {
             databaseBuilder()
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()

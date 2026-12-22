@@ -1,6 +1,7 @@
 package com.finvault.app.ui
 
 import com.finvault.app.data.local.WealthChange
+import com.finvault.app.reports.Report
 import com.finvault.app.sms.MerchantKey
 import com.finvault.app.data.local.AccountBalance
 import com.finvault.app.data.local.AccountHealth
@@ -39,7 +40,8 @@ internal data class InsightSources(
     val loans: List<LoanEntity>,
     val holdings: List<HoldingEntity>,
     val epfMinor: Long,
-    val wealthChange: WealthChange? = null
+    val wealthChange: WealthChange? = null,
+    val reports: List<Report> = emptyList()
 )
 
 private fun TransactionListItem.spent() = when (type) {
@@ -80,7 +82,10 @@ internal fun InsightSources.insights(month: YearMonth, activatedAt: Long, now: L
     val prior = (1..3).map { month.addMonths(-it) }
     val baseline = prior.takeWhile { Activation.isFullTrackedMonth(it, activatedAt, current) && !history[it].isNullOrEmpty() }
         .map { history.getValue(it) }
-    if (live) addAll(currentInsights(baseline))
+    if (live) {
+        addAll(currentInsights(baseline))
+        addAll(reportInsights(today))
+    }
     val spending = selected.filter { it.spent() != 0L }
     val previous = baseline.firstOrNull().orEmpty().filter { !live || it.occurredAt.toLocalDate().day <= today.day }
     val flows = selected.filter { it.type == "INCOME" || it.spent() != 0L }
@@ -249,5 +254,26 @@ private fun InsightSources.currentInsights(baseline: List<List<TransactionListIt
     if (epfMinor > 0 && total > 0) {
         add(MoneyInsight("Retirement", "${formatInr(epfMinor + total)} across EPF and priced holdings",
             "${formatInr(epfMinor)} in EPF excluding pension contributions, plus ${formatInr(total)} in investments."))
+    }
+}
+
+internal data class ForecastCheck(val month: YearMonth, val estimate: Long, val actual: Long)
+
+/** Replay the overview's forecast at day 15 without using later rows as inputs. */
+internal fun forecastChecks(rows: List<TransactionListItem>, activatedAt: Long, current: YearMonth): List<ForecastCheck> {
+    val history = rows.filter { it.occurredAt >= activatedAt && it.spent() != 0L }.groupBy {
+        val day = it.occurredAt.toLocalDate()
+        YearMonth(day.year, day.month)
+    }
+    return (1..12).mapNotNull { offset ->
+        val month = current.addMonths(-offset)
+        if (!Activation.isFullTrackedMonth(month.addMonths(-3), activatedAt, current)) return@mapNotNull null
+        val actual = history[month] ?: return@mapNotNull null
+        val baseline = (1..3).map { history[month.addMonths(-it)].orEmpty() }
+        if (baseline.any { it.spent() <= 0 }) return@mapNotNull null
+        val first = actual.filter { it.occurredAt.toLocalDate().day <= 15 }.spent()
+        val rest = baseline.flatten().filter { it.occurredAt.toLocalDate().day > 15 }.spent()
+        if (first <= 0 || rest <= 0) return@mapNotNull null
+        ForecastCheck(month, first + (rest / 3.0).roundToLong(), actual.spent())
     }
 }

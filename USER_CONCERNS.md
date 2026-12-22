@@ -123,6 +123,7 @@ under the right section, with the enforcing code location. Update existing lines
   re-map. — `setAccountMine`, `removeEmptyAccounts`
 
 ## Forward-only intelligence
+- Build the independent finance features locally. Review imported statements against existing entries before posting, preserve original match counts, and derive credit, tax, policy, cash-flow and fund insights from dated evidence. — `reports/`, `ui/ReportsScreen.kt`, `FinanceViewModel`, `data/local/FinVaultDatabase.kt` (11→12)
 - FinVault / OwnWealth v3 should feel like magic through accurate, proactive connections across enabled sources. Show the figures behind each finding, flag balance discrepancies, compare like periods and label estimates. — `ui/MoneyInsights.kt`, `ui/InsightDeck.kt`, `ui/InsightsScreen.kt`, `finance/LoanMath.kt`
 - Net worth subtracts outstanding loans and current card dues. Compare locally observed days only, using the same investment valuation basis. — `data/local/WealthSnapshot.kt`, `FinanceViewModel.wealthChange`, `ui/HomeScreen.kt`, `ui/MoneyInsights.kt`
 - Tracking starts at activation (first launch, or the first recorded entry if earlier, e.g. a restored backup); no history import is needed. — `finance/Activation.kt`, `MonthlyFinanceViewModel.activatedAt`

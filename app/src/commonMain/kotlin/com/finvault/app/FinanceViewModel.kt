@@ -1,6 +1,14 @@
 
 package com.finvault.app
 
+import com.finvault.app.reports.Report
+import com.finvault.app.reports.ReportKind
+import com.finvault.app.platform.plusDays
+import com.finvault.app.platform.startMillis
+import com.finvault.app.platform.toLocalDate
+import kotlinx.datetime.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.finvault.app.data.local.AccountBalance
@@ -32,6 +40,39 @@ class FinanceViewModel : ViewModel() {
 
     private val database = FinVaultDatabase.getInstance()
     private val repository = FinVaultRepository(database)
+
+    internal val reports = database.reportDao().observe().map { rows ->
+        withContext(Dispatchers.Default) { rows.map { it.read() } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    internal suspend fun saveReport(report: Report) = withContext(Dispatchers.Default) {
+        val stored = report.stored()
+        require(stored.data.encodeToByteArray().size < 1_500_000) { "Split this report into smaller periods." }
+        database.reportDao().save(stored) != -1L
+    }
+
+    internal suspend fun deleteReport(id: String) = database.reportDao().delete(id)
+
+    internal suspend fun reportBalance(report: Report): Long? {
+        val dao = database.reconciliationDao()
+        val end = LocalDate.parse(report.day)
+        if (report.kind == ReportKind.BANK) return dao.bankBalanceAt(report.subject, end.plusDays(1).startMillis())
+        return dao.statementsFor(report.subject).singleOrNull { bill ->
+            !bill.isReminder && (bill.periodEndMillis?.toLocalDate() == end ||
+                (bill.datePrinted && bill.statementAtMillis.toLocalDate() == end))
+        }?.totalDueMinor
+    }
+
+    internal suspend fun reportReferences(items: List<TransactionListItem>): Map<String, String> = buildMap {
+        for (item in items) {
+            if (item.note.startsWith("Statement reference ")) {
+                put(item.id, item.note.removePrefix("Statement reference "))
+                continue
+            }
+            val sms = item.sourceObservationId ?: continue
+            repository.statementReference(sms)?.let { put(item.id, it) }
+        }
+    }
 
     val balances: StateFlow<List<AccountBalance>> =
         repository.observeBalances().stateIn(

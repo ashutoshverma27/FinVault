@@ -5,6 +5,10 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -56,11 +60,42 @@ actual fun pdfText(bytes: ByteArray, password: String): String {
 
 @Composable
 actual fun rememberPdfPicker(onPicked: (ByteArray?) -> Unit): () -> Unit {
+    return rememberFilePicker(arrayOf("application/pdf"), onPicked)
+}
+
+@Composable
+actual fun rememberReportPicker(onPicked: (ByteArray?) -> Unit): () -> Unit =
+    rememberFilePicker(arrayOf("application/pdf", "text/*", "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/csv"), onPicked, limited = true)
+
+@Composable
+private fun rememberFilePicker(types: Array<String>, onPicked: (ByteArray?) -> Unit, limited: Boolean = false): () -> Unit {
+    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        onPicked(uri?.let { runCatching { context.contentResolver.openInputStream(it)?.use { s -> s.readBytes() } }.getOrNull() })
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) {
+                uri?.let {
+                    runCatching {
+                        context.contentResolver.openInputStream(it)?.use { input ->
+                            if (!limited) return@use input.readBytes()
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (output.size() + count > 20_000_000) return@use ByteArray(0)
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                    }.getOrNull()
+                }
+            }
+            onPicked(bytes)
+        }
     }
-    return { launcher.launch(arrayOf("application/pdf")) }
+    return { launcher.launch(types) }
 }
 
 @Composable
