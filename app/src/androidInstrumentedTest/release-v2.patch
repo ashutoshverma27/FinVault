@@ -1,0 +1,53 @@
+--- a/app/src/androidInstrumentedTest/kotlin/com/finvault/app/data/repository/TransactionAuditTest.kt
++++ b/app/src/androidInstrumentedTest/kotlin/com/finvault/app/data/repository/TransactionAuditTest.kt
+@@ -134,7 +134,8 @@
+     private suspend fun process(id: String): Pair<Int, Int> = suspendCoroutineUninterceptedOrReturn { done ->
+         val method = GmailSync::class.java.declaredMethods.single { it.name == "process" }
+         method.isAccessible = true
+-        method.invoke(GmailSync, "fixture", listOf(id), db, done)
++        val progress: (Int, Int) -> Unit = { _, _ -> }
++        method.invoke(GmailSync, "fixture", listOf(id), db, progress, done)
+     }
+ 
+     private suspend fun email(body: String = MAIL, at: Long = time + MINUTE, domain: String = "hdfcbank.com", id: String = "m1") {
+@@ -146,6 +147,8 @@
+         if (stored > 0) {
+             repo.autoPostPendingSms()
+             snapshot("Gmail posted")
++            repo.removeEmailDuplicates()
++            snapshot("Gmail cleaned")
+         }
+     }
+ 
+@@ -158,6 +161,7 @@
+         bank: Long = -PRICE, other: Long = 0, card: Long = 0, cash: Long = 0, income: Long = 0,
+         strongSender: String? = null, groups: List<Int> = List(types.size) { 1 }
+     ) {
++        requireNotNull(RealityRepository(db).refresh())
+         val items = observations()
+         val tx = transactions()
+         val links = items.associate { item ->
+@@ -189,6 +193,23 @@
+             expect("bank source", strongSender, source?.sender)
+         }
+         if (types.contains("REFUND")) expect("same category", 1, tx.map { it.categoryAccountId }.distinct().size)
++        val reality = db.realityDao()
++        val events = reality.allEvents()
++        val evidence = reality.allEvidence()
++        trace += "events=${events.map { it.kind }} roles=${evidence.map { it.role + "/" + it.matchRule }}"
++        expect("event count", types.size, events.size)
++        expect("fact count", count, reality.allFacts().size)
++        expect("event evidence", items.map { it.id }.sorted(), evidence.map { it.observationId }.sorted())
++        expect("event sizes", groups.sorted(), events.map { it.evidenceCount }.sorted())
++        val byId = tx.associateBy { it.id }
++        for (link in evidence) {
++            val transaction = byId[links[link.observationId]]
++            expect("canonical link", link.eventId, transaction?.canonicalKey)
++        }
++        if (strongSender != null) {
++            val primary = evidence.singleOrNull { it.role == "PRIMARY" }
++            expect("primary evidence", strongSender, items.singleOrNull { it.id == primary?.observationId }?.sender)
++        }
+         trace += "balances=$actual income=${dashboard().incomeMinor}"
+         Log.i("RoomAudit", "${name.methodName} ${trace.joinToString(" ; ")} errors=$errors")
+         if (errors.isNotEmpty()) throw AssertionError(errors.joinToString(" ; "))

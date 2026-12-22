@@ -12,7 +12,8 @@ under the right section, with the enforcing code location. Update existing lines
   alert arrives (within 3 days). — `FinVaultRepository.sameReferenceAs`
 - Bank sends both **SMS and email** for one payment → **one transaction**. Emails can lag
   hours; a matching reference is enough even if one side doesn't name the account.
-  — `SameMovement.matches`, `removeEmailDuplicates`
+  Retain both observations linked to one balanced posting, with the strongest bank account evidence.
+  — `SameMovement.matches`, `removeEmailDuplicates`, `TransactionAuditTest` B01–B19 (open failures in `docs/TRANSACTION_AUDIT.md`)
 - Payment-app / low-confidence alerts that repeat a recorded payment's reference are merged,
   not left in review (where they'd be added twice).
 - Never merge two real payments that merely look alike: same amount + same time but
@@ -25,6 +26,7 @@ under the right section, with the enforcing code location. Update existing lines
 - Transfers between own accounts (same ref on debit + credit, own name as payee) are
   TRANSFERs — neither spending nor income.
 - Refunds / reversals reduce spending in the original category; not income.
+- Count completed UPI and card purchases once in monthly spending. Exclude pending/failed alerts, ATM cash movements and verified own transfers. — `SmsParser.parse`, `MonthlyOverviewDao.observeMonthlySummary`, `TransactionAuditTest` A01–A10 (open failures in `docs/TRANSACTION_AUDIT.md`)
 
 ## Credit card dues
 - A card due the user enters (Add card, "Amount due · tap to update") also sets the card's liability balance via an ADJUSTMENT (never spending), so Liabilities / net worth include it and paying that bill brings the card to 0, not below. — `FinVaultRepository.setCardDue`

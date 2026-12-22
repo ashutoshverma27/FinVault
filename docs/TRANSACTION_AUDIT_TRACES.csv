@@ -1,0 +1,378 @@
+commit,class,test,result,step,trace (minor units)
+ed37c17,TransactionAuditTest,a01UpiMerchant,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,a01UpiMerchant,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,a01UpiMerchant,PASS,3,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,a02DebitCard,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,a02DebitCard,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,a02DebitCard,PASS,3,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,a03CreditCard,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,a03CreditCard,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/card_hdfc_9012->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,a03CreditCard,PASS,3,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=49900, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,a04Atm,PASS,1,SMS saved [VM-HDFCBK-S:TRANSFER/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,a04Atm,PASS,2,SMS processed [VM-HDFCBK-S:TRANSFER/432112345678/AUTO_POSTED] tx=[TRANSFER/49900/bank_hdfc_1234->account_cash] journals=1 spend=0
+ed37c17,TransactionAuditTest,a04Atm,PASS,3,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=49900} income=0 errors=[]"
+ed37c17,TransactionAuditTest,a05Refund,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,a05Refund,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,a05Refund,PASS,3,"SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:REFUND/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,a05Refund,PASS,4,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:REFUND/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, REFUND/49900/null->bank_hdfc_1234] journals=2 spend=0"
+ed37c17,TransactionAuditTest,a05Refund,PASS,5,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,a06Reversal,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,a06Reversal,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,a06Reversal,PASS,3,"SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:REFUND/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,a06Reversal,PASS,4,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:REFUND/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, REFUND/49900/null->bank_hdfc_1234] journals=2 spend=0"
+ed37c17,TransactionAuditTest,a06Reversal,PASS,5,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,a07Failed,PASS,1,SMS rejected [] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,a07Failed,PASS,2,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,a08Pending,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,a08Pending,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,a08Pending,FAIL,3,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[observations expected=0 actual=1, transaction types expected=[] actual=[EXPENSE], evidence counts expected=[] actual=[1], journals expected=0 actual=1, lines expected=0 actual=2, balances expected={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=0 actual=49900]"
+ed37c17,TransactionAuditTest,a09OwnTransfer,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,a09OwnTransfer,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,a09OwnTransfer,FAIL,3,"SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-KOTAKB-S:INCOME/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,a09OwnTransfer,FAIL,4,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/MERGED, VM-KOTAKB-S:INCOME/432112345678/AUTO_POSTED] tx=[TRANSFER/49900/bank_hdfc_1234->bank_kotak_5678] journals=1 spend=0"
+ed37c17,TransactionAuditTest,a09OwnTransfer,FAIL,5,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=49900, card_hdfc_9012=0, account_cash=0} income=0 errors=[linked transactions expected=[e0f1b84a-9dcf-4f15-b0f5-b08d2a4fcfb7] actual=[null, e0f1b84a-9dcf-4f15-b0f5-b08d2a4fcfb7], evidence counts expected=[2] actual=[1, 1]]"
+ed37c17,TransactionAuditTest,a10UpiDr,FAIL,1,SMS rejected [] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,a10UpiDr,FAIL,2,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[observations expected=1 actual=0, transaction types expected=[EXPENSE] actual=[], evidence counts expected=[1] actual=[], journals expected=1 actual=0, lines expected=2 actual=0, balances expected={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=49900 actual=0]"
+ed37c17,TransactionAuditTest,b01SmsFirst,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b01SmsFirst,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b01SmsFirst,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b01SmsFirst,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b01SmsFirst,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b01SmsFirst,PASS,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,b02EmailFirst,PASS,1,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b02EmailFirst,PASS,2,Gmail saved [EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b02EmailFirst,PASS,3,Gmail posted [EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b02EmailFirst,PASS,4,"SMS saved [EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b02EmailFirst,PASS,5,"SMS processed [EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b02EmailFirst,PASS,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,b03EmailReplay,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b03EmailReplay,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b03EmailReplay,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b03EmailReplay,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b03EmailReplay,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b03EmailReplay,PASS,6,Gmail fetch=1 parsed=1 inserted=0
+ed37c17,TransactionAuditTest,b03EmailReplay,PASS,7,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b03EmailReplay,PASS,8,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,b04SmsReplay,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b04SmsReplay,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b04SmsReplay,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b04SmsReplay,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b04SmsReplay,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b04SmsReplay,PASS,6,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b04SmsReplay,PASS,7,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,b05DifferentReferences,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b05DifferentReferences,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b05DifferentReferences,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b05DifferentReferences,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b05DifferentReferences,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b05DifferentReferences,FAIL,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE, EXPENSE] actual=[EXPENSE], evidence counts expected=[1, 1] actual=[2], journals expected=2 actual=1, lines expected=4 actual=2, balances expected={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=99800 actual=49900]"
+ed37c17,TransactionAuditTest,b06DifferentAccounts,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b06DifferentAccounts,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b06DifferentAccounts,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b06DifferentAccounts,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:kotak.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b06DifferentAccounts,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:kotak.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b06DifferentAccounts,FAIL,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE, EXPENSE] actual=[EXPENSE], evidence counts expected=[1, 1] actual=[2], journals expected=2 actual=1, lines expected=4 actual=2, balances expected={bank_hdfc_1234=-49900, bank_kotak_5678=-49900, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=99800 actual=49900]"
+ed37c17,TransactionAuditTest,b07DifferentAmounts,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b07DifferentAmounts,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b07DifferentAmounts,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b07DifferentAmounts,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b07DifferentAmounts,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/50000/bank_hdfc_1234->null] journals=2 spend=99900"
+ed37c17,TransactionAuditTest,b07DifferentAmounts,PASS,6,"balances={bank_hdfc_1234=-99900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,b08ConflictingDirection,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b08ConflictingDirection,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b08ConflictingDirection,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b08ConflictingDirection,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:INCOME/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b08ConflictingDirection,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:INCOME/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, INCOME/49900/null->bank_hdfc_1234] journals=2 spend=49900"
+ed37c17,TransactionAuditTest,b08ConflictingDirection,PASS,6,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=49900 errors=[]"
+ed37c17,TransactionAuditTest,b09MissingMerchant,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b09MissingMerchant,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b09MissingMerchant,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b09MissingMerchant,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b09MissingMerchant,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b09MissingMerchant,PASS,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,3,"SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,4,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+ed37c17,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,5,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,6,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+ed37c17,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,7,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+ed37c17,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,8,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,9,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/MERGED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+ed37c17,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,10,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/MERGED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+ed37c17,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,11,"balances={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,b11SeparateReferenceRow,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b11SeparateReferenceRow,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b11SeparateReferenceRow,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b11SeparateReferenceRow,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/null/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b11SeparateReferenceRow,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/null/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+ed37c17,TransactionAuditTest,b11SeparateReferenceRow,FAIL,6,"balances={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE] actual=[EXPENSE, EXPENSE], evidence counts expected=[2] actual=[1, 1], journals expected=1 actual=2, lines expected=2 actual=4, balances expected={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=49900 actual=99800]"
+ed37c17,TransactionAuditTest,b12WeakDifferentReference,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b12WeakDifferentReference,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b12WeakDifferentReference,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b12WeakDifferentReference,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:payment.example:EXPENSE/765432109876/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b12WeakDifferentReference,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:payment.example:EXPENSE/765432109876/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b12WeakDifferentReference,FAIL,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE, EXPENSE] actual=[EXPENSE], linked transactions expected=[3ece23b7-111c-4bfc-ac5a-8934ab334db8] actual=[3ece23b7-111c-4bfc-ac5a-8934ab334db8, null], journals expected=2 actual=1, lines expected=4 actual=2, balances expected={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=99800 actual=49900]"
+ed37c17,TransactionAuditTest,b13BankThenWeak,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b13BankThenWeak,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b13BankThenWeak,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b13BankThenWeak,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:payment.example:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b13BankThenWeak,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:payment.example:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b13BankThenWeak,PASS,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,b14WeakThenBank,FAIL,1,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b14WeakThenBank,FAIL,2,Gmail saved [EMAIL:payment.example:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b14WeakThenBank,FAIL,3,Gmail posted [EMAIL:payment.example:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b14WeakThenBank,FAIL,4,"SMS saved [EMAIL:payment.example:EXPENSE/432112345678/NEEDS_REVIEW, VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0"
+ed37c17,TransactionAuditTest,b14WeakThenBank,FAIL,5,"SMS processed [EMAIL:payment.example:EXPENSE/432112345678/NEEDS_REVIEW, VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b14WeakThenBank,FAIL,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[linked transactions expected=[b1e2d664-082b-4b4c-b3c9-f7ab67b99605] actual=[null, b1e2d664-082b-4b4c-b3c9-f7ab67b99605], evidence counts expected=[2] actual=[1, 1]]"
+ed37c17,TransactionAuditTest,b15SameTenDigitSuffix,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b15SameTenDigitSuffix,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b15SameTenDigitSuffix,FAIL,3,"SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/992112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b15SameTenDigitSuffix,FAIL,4,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/992112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b15SameTenDigitSuffix,FAIL,5,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE, EXPENSE] actual=[EXPENSE], evidence counts expected=[1, 1] actual=[2], journals expected=2 actual=1, lines expected=4 actual=2, balances expected={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=99800 actual=49900]"
+ed37c17,TransactionAuditTest,b16SameReferenceDelayed,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b16SameReferenceDelayed,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b16SameReferenceDelayed,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b16SameReferenceDelayed,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b16SameReferenceDelayed,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b16SameReferenceDelayed,PASS,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+ed37c17,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+ed37c17,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,6,"balances={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE] actual=[EXPENSE, EXPENSE], evidence counts expected=[2] actual=[1, 1], journals expected=1 actual=2, lines expected=2 actual=4, balances expected={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=49900 actual=99800]"
+ed37c17,TransactionAuditTest,b18IdenticalTextAcrossChannels,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b18IdenticalTextAcrossChannels,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b18IdenticalTextAcrossChannels,FAIL,3,Gmail fetch=1 parsed=1 inserted=0
+ed37c17,TransactionAuditTest,b18IdenticalTextAcrossChannels,FAIL,4,Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b18IdenticalTextAcrossChannels,FAIL,5,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[observations expected=2 actual=1, evidence counts expected=[2] actual=[1]]"
+ed37c17,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+ed37c17,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+ed37c17,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+ed37c17,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/null/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+ed37c17,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/null/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+ed37c17,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,6,"balances={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE] actual=[EXPENSE, EXPENSE], evidence counts expected=[2] actual=[1, 1], journals expected=1 actual=2, lines expected=2 actual=4, balances expected={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=49900 actual=99800]"
+d954b3f,TransactionAuditTest,a01UpiMerchant,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,a01UpiMerchant,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,a01UpiMerchant,PASS,3,events=[EXPENSE] roles=[PRIMARY/ANCHOR]
+d954b3f,TransactionAuditTest,a01UpiMerchant,PASS,4,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,a02DebitCard,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,a02DebitCard,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,a02DebitCard,PASS,3,events=[EXPENSE] roles=[PRIMARY/ANCHOR]
+d954b3f,TransactionAuditTest,a02DebitCard,PASS,4,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,a03CreditCard,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,a03CreditCard,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/card_hdfc_9012->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,a03CreditCard,PASS,3,events=[CARD_PURCHASE] roles=[PRIMARY/ANCHOR]
+d954b3f,TransactionAuditTest,a03CreditCard,PASS,4,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=49900, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,a04Atm,PASS,1,SMS saved [VM-HDFCBK-S:TRANSFER/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,a04Atm,PASS,2,SMS processed [VM-HDFCBK-S:TRANSFER/432112345678/AUTO_POSTED] tx=[TRANSFER/49900/bank_hdfc_1234->account_cash] journals=1 spend=0
+d954b3f,TransactionAuditTest,a04Atm,PASS,3,events=[ATM_WITHDRAWAL] roles=[PRIMARY/ANCHOR]
+d954b3f,TransactionAuditTest,a04Atm,PASS,4,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=49900} income=0 errors=[]"
+d954b3f,TransactionAuditTest,a05Refund,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,a05Refund,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,a05Refund,PASS,3,"SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:REFUND/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,a05Refund,PASS,4,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:REFUND/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, REFUND/49900/null->bank_hdfc_1234] journals=2 spend=0"
+d954b3f,TransactionAuditTest,a05Refund,PASS,5,"events=[EXPENSE, REFUND] roles=[PRIMARY/ANCHOR, PRIMARY/ANCHOR]"
+d954b3f,TransactionAuditTest,a05Refund,PASS,6,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,a06Reversal,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,a06Reversal,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,a06Reversal,PASS,3,"SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:REFUND/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,a06Reversal,PASS,4,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:REFUND/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, REFUND/49900/null->bank_hdfc_1234] journals=2 spend=0"
+d954b3f,TransactionAuditTest,a06Reversal,PASS,5,"events=[EXPENSE, REVERSAL] roles=[PRIMARY/ANCHOR, PRIMARY/ANCHOR]"
+d954b3f,TransactionAuditTest,a06Reversal,PASS,6,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,a07Failed,PASS,1,SMS rejected [] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,a07Failed,PASS,2,events=[] roles=[]
+d954b3f,TransactionAuditTest,a07Failed,PASS,3,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,a08Pending,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,a08Pending,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,a08Pending,FAIL,3,events=[EXPENSE] roles=[PRIMARY/ANCHOR]
+d954b3f,TransactionAuditTest,a08Pending,FAIL,4,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[observations expected=0 actual=1, transaction types expected=[] actual=[EXPENSE], evidence counts expected=[] actual=[1], journals expected=0 actual=1, lines expected=0 actual=2, balances expected={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=0 actual=49900, event count expected=0 actual=1, fact count expected=0 actual=1, event sizes expected=[] actual=[1]]"
+d954b3f,TransactionAuditTest,a09OwnTransfer,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,a09OwnTransfer,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,a09OwnTransfer,PASS,3,"SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-KOTAKB-S:INCOME/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,a09OwnTransfer,PASS,4,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/MERGED, VM-KOTAKB-S:INCOME/432112345678/AUTO_POSTED] tx=[TRANSFER/49900/bank_hdfc_1234->bank_kotak_5678] journals=1 spend=0"
+d954b3f,TransactionAuditTest,a09OwnTransfer,PASS,5,"events=[SELF_TRANSFER] roles=[DEBIT_SIDE/SELF_REF, CREDIT_SIDE/SELF_REF]"
+d954b3f,TransactionAuditTest,a09OwnTransfer,PASS,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=49900, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,a10UpiDr,FAIL,1,SMS rejected [] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,a10UpiDr,FAIL,2,events=[] roles=[]
+d954b3f,TransactionAuditTest,a10UpiDr,FAIL,3,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[observations expected=1 actual=0, transaction types expected=[EXPENSE] actual=[], evidence counts expected=[1] actual=[], journals expected=1 actual=0, lines expected=2 actual=0, balances expected={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=49900 actual=0, event count expected=1 actual=0, fact count expected=1 actual=0, event sizes expected=[1] actual=[]]"
+d954b3f,AutoPostRoomIntegrationTest,ambiguousSameSuffixDoesNotChooseCounterpartyByFirstMatch,PASS,1,Original ownership instrumentation
+d954b3f,TransactionAuditTest,b01SmsFirst,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b01SmsFirst,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b01SmsFirst,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b01SmsFirst,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b01SmsFirst,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b01SmsFirst,PASS,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b01SmsFirst,PASS,7,"events=[EXPENSE] roles=[PRIMARY/REFERENCE, CONFIRMING/REFERENCE]"
+d954b3f,TransactionAuditTest,b01SmsFirst,PASS,8,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,b02EmailFirst,PASS,1,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b02EmailFirst,PASS,2,Gmail saved [EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b02EmailFirst,PASS,3,Gmail posted [EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b02EmailFirst,PASS,4,Gmail cleaned [EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b02EmailFirst,PASS,5,"SMS saved [EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b02EmailFirst,PASS,6,"SMS processed [EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b02EmailFirst,PASS,7,"events=[EXPENSE] roles=[CONFIRMING/REFERENCE, PRIMARY/REFERENCE]"
+d954b3f,TransactionAuditTest,b02EmailFirst,PASS,8,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,b03EmailReplay,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b03EmailReplay,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b03EmailReplay,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b03EmailReplay,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b03EmailReplay,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b03EmailReplay,PASS,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b03EmailReplay,PASS,7,Gmail fetch=0 parsed=0 inserted=0
+d954b3f,TransactionAuditTest,b03EmailReplay,PASS,8,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b03EmailReplay,PASS,9,"events=[EXPENSE] roles=[PRIMARY/REFERENCE, CONFIRMING/REFERENCE]"
+d954b3f,TransactionAuditTest,b03EmailReplay,PASS,10,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,b04SmsReplay,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b04SmsReplay,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b04SmsReplay,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b04SmsReplay,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b04SmsReplay,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b04SmsReplay,PASS,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b04SmsReplay,PASS,7,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b04SmsReplay,PASS,8,"events=[EXPENSE] roles=[PRIMARY/REFERENCE, CONFIRMING/REFERENCE]"
+d954b3f,TransactionAuditTest,b04SmsReplay,PASS,9,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,b05DifferentReferences,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b05DifferentReferences,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b05DifferentReferences,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b05DifferentReferences,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b05DifferentReferences,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b05DifferentReferences,FAIL,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b05DifferentReferences,FAIL,7,"events=[EXPENSE] roles=[PRIMARY/CHANNEL_CLOSE, CONFIRMING/CHANNEL_CLOSE]"
+d954b3f,TransactionAuditTest,b05DifferentReferences,FAIL,8,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE, EXPENSE] actual=[EXPENSE], evidence counts expected=[1, 1] actual=[2], journals expected=2 actual=1, lines expected=4 actual=2, balances expected={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=99800 actual=49900, event count expected=2 actual=1, event sizes expected=[1, 1] actual=[2]]"
+d954b3f,TransactionAuditTest,b06DifferentAccounts,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b06DifferentAccounts,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b06DifferentAccounts,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b06DifferentAccounts,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:kotak.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b06DifferentAccounts,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:kotak.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b06DifferentAccounts,FAIL,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:kotak.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b06DifferentAccounts,FAIL,7,"events=[EXPENSE, EXPENSE] roles=[PRIMARY/ANCHOR, PRIMARY/ANCHOR]"
+d954b3f,TransactionAuditTest,b06DifferentAccounts,FAIL,8,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE, EXPENSE] actual=[EXPENSE], evidence counts expected=[1, 1] actual=[2], journals expected=2 actual=1, lines expected=4 actual=2, balances expected={bank_hdfc_1234=-49900, bank_kotak_5678=-49900, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=99800 actual=49900, canonical link expected=ev_1adeae6fcdf27b5e actual=null, canonical link expected=ev_c1cc52c83345f3b2 actual=null]"
+d954b3f,TransactionAuditTest,b07DifferentAmounts,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b07DifferentAmounts,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b07DifferentAmounts,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b07DifferentAmounts,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b07DifferentAmounts,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/50000/bank_hdfc_1234->null] journals=2 spend=99900"
+d954b3f,TransactionAuditTest,b07DifferentAmounts,PASS,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/50000/bank_hdfc_1234->null] journals=2 spend=99900"
+d954b3f,TransactionAuditTest,b07DifferentAmounts,PASS,7,"events=[EXPENSE, EXPENSE] roles=[PRIMARY/ANCHOR, PRIMARY/ANCHOR]"
+d954b3f,TransactionAuditTest,b07DifferentAmounts,PASS,8,"balances={bank_hdfc_1234=-99900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,b08ConflictingDirection,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b08ConflictingDirection,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b08ConflictingDirection,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b08ConflictingDirection,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:INCOME/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b08ConflictingDirection,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:INCOME/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, INCOME/49900/null->bank_hdfc_1234] journals=2 spend=49900"
+d954b3f,TransactionAuditTest,b08ConflictingDirection,PASS,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:INCOME/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, INCOME/49900/null->bank_hdfc_1234] journals=2 spend=49900"
+d954b3f,TransactionAuditTest,b08ConflictingDirection,PASS,7,"events=[EXPENSE, RECEIPT_FROM_PERSON] roles=[PRIMARY/ANCHOR, PRIMARY/ANCHOR]"
+d954b3f,TransactionAuditTest,b08ConflictingDirection,PASS,8,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=49900 errors=[]"
+d954b3f,TransactionAuditTest,b09MissingMerchant,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b09MissingMerchant,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b09MissingMerchant,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b09MissingMerchant,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b09MissingMerchant,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b09MissingMerchant,PASS,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b09MissingMerchant,PASS,7,"events=[EXPENSE] roles=[PRIMARY/REFERENCE, CONFIRMING/REFERENCE]"
+d954b3f,TransactionAuditTest,b09MissingMerchant,PASS,8,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,3,"SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,4,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,5,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,6,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,7,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,8,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,9,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,10,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/MERGED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,11,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/MERGED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,12,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/765432109876/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/765432109876/MERGED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,13,"events=[EXPENSE, EXPENSE] roles=[PRIMARY/REFERENCE, CONFIRMING/REFERENCE, PRIMARY/REFERENCE, CONFIRMING/REFERENCE]"
+d954b3f,TransactionAuditTest,b10RepeatedAmountSameDay,PASS,14,"balances={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,b11SeparateReferenceRow,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b11SeparateReferenceRow,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b11SeparateReferenceRow,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b11SeparateReferenceRow,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/null/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b11SeparateReferenceRow,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/null/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b11SeparateReferenceRow,FAIL,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/null/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b11SeparateReferenceRow,FAIL,7,"events=[EXPENSE, EXPENSE] roles=[PRIMARY/ANCHOR, PRIMARY/ANCHOR]"
+d954b3f,TransactionAuditTest,b11SeparateReferenceRow,FAIL,8,"balances={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE] actual=[EXPENSE, EXPENSE], evidence counts expected=[2] actual=[1, 1], journals expected=1 actual=2, lines expected=2 actual=4, balances expected={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=49900 actual=99800, event count expected=1 actual=2, event sizes expected=[2] actual=[1, 1]]"
+d954b3f,TransactionAuditTest,b12WeakDifferentReference,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b12WeakDifferentReference,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b12WeakDifferentReference,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b12WeakDifferentReference,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:payment.example:EXPENSE/765432109876/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b12WeakDifferentReference,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:payment.example:EXPENSE/765432109876/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b12WeakDifferentReference,FAIL,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:payment.example:EXPENSE/765432109876/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b12WeakDifferentReference,FAIL,7,"events=[EXPENSE, EXPENSE] roles=[PRIMARY/ANCHOR, PRIMARY/ANCHOR]"
+d954b3f,TransactionAuditTest,b12WeakDifferentReference,FAIL,8,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE, EXPENSE] actual=[EXPENSE], evidence counts expected=[1, 1] actual=[2], journals expected=2 actual=1, lines expected=4 actual=2, balances expected={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=99800 actual=49900, canonical link expected=ev_1adeae6fcdf27b5e actual=null, canonical link expected=ev_18d9060ec74ed922 actual=null]"
+d954b3f,TransactionAuditTest,b13BankThenWeak,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b13BankThenWeak,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b13BankThenWeak,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b13BankThenWeak,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:payment.example:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b13BankThenWeak,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:payment.example:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b13BankThenWeak,PASS,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:payment.example:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b13BankThenWeak,PASS,7,"events=[EXPENSE] roles=[PRIMARY/REFERENCE, CONFIRMING/REFERENCE]"
+d954b3f,TransactionAuditTest,b13BankThenWeak,PASS,8,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,b14WeakThenBank,FAIL,1,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b14WeakThenBank,FAIL,2,Gmail saved [EMAIL:payment.example:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b14WeakThenBank,FAIL,3,Gmail posted [EMAIL:payment.example:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/account_primary_bank->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b14WeakThenBank,FAIL,4,Gmail cleaned [EMAIL:payment.example:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/account_primary_bank->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b14WeakThenBank,FAIL,5,"SMS saved [EMAIL:payment.example:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/account_primary_bank->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b14WeakThenBank,FAIL,6,"SMS processed [EMAIL:payment.example:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/account_primary_bank->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b14WeakThenBank,FAIL,7,"events=[EXPENSE] roles=[CONFIRMING/REFERENCE, PRIMARY/REFERENCE]"
+d954b3f,TransactionAuditTest,b14WeakThenBank,FAIL,8,"balances={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[unallocated bank balance expected=0 actual=-49900, balances expected={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=0, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, bank source expected=VM-HDFCBK-S actual=EMAIL:payment.example]"
+d954b3f,TransactionAuditTest,b15SameTenDigitSuffix,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b15SameTenDigitSuffix,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b15SameTenDigitSuffix,FAIL,3,"SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/992112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b15SameTenDigitSuffix,FAIL,4,"SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, VM-HDFCBK-S:EXPENSE/992112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b15SameTenDigitSuffix,FAIL,5,"events=[EXPENSE] roles=[PRIMARY/REFERENCE, CONFIRMING/REFERENCE]"
+d954b3f,TransactionAuditTest,b15SameTenDigitSuffix,FAIL,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE, EXPENSE] actual=[EXPENSE], evidence counts expected=[1, 1] actual=[2], journals expected=2 actual=1, lines expected=4 actual=2, balances expected={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=99800 actual=49900, event count expected=2 actual=1, event sizes expected=[1, 1] actual=[2]]"
+d954b3f,TransactionAuditTest,b16SameReferenceDelayed,PASS,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b16SameReferenceDelayed,PASS,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b16SameReferenceDelayed,PASS,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b16SameReferenceDelayed,PASS,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b16SameReferenceDelayed,PASS,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b16SameReferenceDelayed,PASS,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/MERGED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b16SameReferenceDelayed,PASS,7,"events=[EXPENSE] roles=[PRIMARY/REFERENCE, CONFIRMING/REFERENCE]"
+d954b3f,TransactionAuditTest,b16SameReferenceDelayed,PASS,8,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[]"
+d954b3f,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,7,"events=[EXPENSE, EXPENSE] roles=[PRIMARY/ANCHOR, PRIMARY/ANCHOR]"
+d954b3f,TransactionAuditTest,b17SharedReferenceAfterFourDays,FAIL,8,"balances={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE] actual=[EXPENSE, EXPENSE], evidence counts expected=[2] actual=[1, 1], journals expected=1 actual=2, lines expected=2 actual=4, balances expected={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=49900 actual=99800, event count expected=1 actual=2, event sizes expected=[2] actual=[1, 1]]"
+d954b3f,TransactionAuditTest,b18IdenticalTextAcrossChannels,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b18IdenticalTextAcrossChannels,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b18IdenticalTextAcrossChannels,FAIL,3,Gmail fetch=1 parsed=1 inserted=0
+d954b3f,TransactionAuditTest,b18IdenticalTextAcrossChannels,FAIL,4,Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b18IdenticalTextAcrossChannels,FAIL,5,events=[EXPENSE] roles=[PRIMARY/ANCHOR]
+d954b3f,TransactionAuditTest,b18IdenticalTextAcrossChannels,FAIL,6,"balances={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[observations expected=2 actual=1, evidence counts expected=[2] actual=[1], fact count expected=2 actual=1, event sizes expected=[2] actual=[1]]"
+d954b3f,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,1,SMS saved [VM-HDFCBK-S:EXPENSE/432112345678/NEEDS_REVIEW] tx=[] journals=0 spend=0
+d954b3f,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,2,SMS processed [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900
+d954b3f,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,3,Gmail fetch=1 parsed=1 inserted=1
+d954b3f,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,4,"Gmail saved [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/null/NEEDS_REVIEW] tx=[EXPENSE/49900/bank_hdfc_1234->null] journals=1 spend=49900"
+d954b3f,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,5,"Gmail posted [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/null/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,6,"Gmail cleaned [VM-HDFCBK-S:EXPENSE/432112345678/AUTO_POSTED, EMAIL:hdfcbank.com:EXPENSE/null/AUTO_POSTED] tx=[EXPENSE/49900/bank_hdfc_1234->null, EXPENSE/49900/bank_hdfc_1234->null] journals=2 spend=99800"
+d954b3f,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,7,"events=[EXPENSE, EXPENSE] roles=[PRIMARY/ANCHOR, PRIMARY/ANCHOR]"
+d954b3f,TransactionAuditTest,b19UpiTransactionIdLabel,FAIL,8,"balances={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} income=0 errors=[transaction types expected=[EXPENSE] actual=[EXPENSE, EXPENSE], evidence counts expected=[2] actual=[1, 1], journals expected=1 actual=2, lines expected=2 actual=4, balances expected={bank_hdfc_1234=-49900, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0} actual={bank_hdfc_1234=-99800, bank_kotak_5678=0, card_hdfc_9012=0, account_cash=0}, monthly spend expected=49900 actual=99800, event count expected=1 actual=2, event sizes expected=[2] actual=[1, 1]]"
+d954b3f,AutoPostRoomIntegrationTest,cardBillPaymentStillPairsToOwnedCard,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,confirmedAndMineAccountsPair,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,confirmedOwnAccountsSameReference_becomesOneBalancedInternalTransfer,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,confirmedOwnAccountsSameReference_creditArrivesBeforeDebit,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,conflictingReferencesDoNotPairOppositeSides,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,delayedMatchingCounterpartArrivingWithinThreeDaysPairs,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,mergedAccountAliasResolvesBeforeOwnershipAndPairing,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,mismatchingAmountsDoNotPairEvenWithSameReference,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,ownerNameTransferStillUsesOwnedSourceAndWaitingAccount,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,possibleAccountCannotCompleteWaitingTransferByReference,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,st003_possibleDestinationCannotBecomeVerifiedSelfTransfer,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,st003_possibleDestination_creditFirstIsNotPaired,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,st004_notMineDestinationOwnershipIsPreserved,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,st004_notMineDestination_creditFirstIsNotPaired,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,st005_sameAmountDifferentReferencesRemainSeparateMovements,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,st006_sameLastFourAtDifferentBanksRetainsConcreteAccounts,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,st007_smsAndGmailCopiesKeepEvidenceWithoutDuplicateLedgerPosting,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,st008_missingCounterpartRemainsUnverifiedDebitWithEvidence,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,userCanConfirmPreviouslyPossibleAccountThenPair,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,userConfirmedTransactionIsNotRewrittenByUnownedCounterpart,PASS,1,Original ownership instrumentation
+d954b3f,AutoPostRoomIntegrationTest,weakGpayAlertWithSameReferenceMergesIntoRecordedBankPayment,PASS,1,Original ownership instrumentation

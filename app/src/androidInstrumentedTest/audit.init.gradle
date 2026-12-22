@@ -1,0 +1,12 @@
+// Test-only configuration for oled-minimal. Install alongside the normal app on an emulator.
+allprojects { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.androidComponents.finalizeDsl { android ->
+            android.buildTypes.debug.applicationIdSuffix = '.oledaudit'
+            android.defaultConfig.testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
+        }
+        project.dependencies.add('androidTestImplementation', 'androidx.test.ext:junit:1.3.0')
+        project.dependencies.add('androidTestImplementation', 'androidx.test:runner:1.7.0')
+        project.dependencies.add('androidTestImplementation', 'androidx.test:core:1.7.0')
+    }
+}
