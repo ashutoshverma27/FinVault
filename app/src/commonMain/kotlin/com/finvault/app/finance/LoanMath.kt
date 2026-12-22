@@ -8,6 +8,21 @@ object LoanMath {
 
     data class Split(val interestMinor: Long, val principalMinor: Long)
 
+    /** Simulate monthly rounding and the smaller final instalment using the posting rules. */
+    fun payoffInterest(outstandingMinor: Long, rateBp: Int, emiMinor: Long): Long? {
+        if (outstandingMinor <= 0 || rateBp < 0 || emiMinor <= 0) return null
+        var remaining = outstandingMinor
+        var interest = 0L
+        repeat(1200) {
+            val payment = split(remaining, rateBp, emiMinor)
+            if (payment.principalMinor == 0L) return null
+            remaining -= payment.principalMinor
+            interest += payment.interestMinor
+            if (remaining == 0L) return interest
+        }
+        return null
+    }
+
     /** One month's interest on [outstandingMinor]. */
     fun monthlyInterest(outstandingMinor: Long, rateBp: Int): Long =
         (outstandingMinor.toDouble() * rateBp / 10_000.0 / 12.0).let { kotlin.math.round(it).toLong() }

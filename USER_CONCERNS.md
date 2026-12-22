@@ -123,6 +123,8 @@ under the right section, with the enforcing code location. Update existing lines
   re-map. — `setAccountMine`, `removeEmptyAccounts`
 
 ## Forward-only intelligence
+- FinVault / OwnWealth v3 should feel like magic through accurate, proactive connections across enabled sources. Show the figures behind each finding, flag balance discrepancies, compare like periods and label estimates. — `ui/MoneyInsights.kt`, `ui/InsightDeck.kt`, `ui/InsightsScreen.kt`, `finance/LoanMath.kt`
+- Net worth subtracts outstanding loans and current card dues. Compare locally observed days only, using the same investment valuation basis. — `data/local/WealthSnapshot.kt`, `FinanceViewModel.wealthChange`, `ui/HomeScreen.kt`, `ui/MoneyInsights.kt`
 - Tracking starts at activation (first launch, or the first recorded entry if earlier, e.g. a restored backup); no history import is needed. — `finance/Activation.kt`, `MonthlyFinanceViewModel.activatedAt`
 - Baselines use only full calendar months tracked after activation: the 6-month "Avg" needs ≥1 full month, else "Not enough data yet"; "% vs last month" needs last month fully tracked, else "Comparison from <Mon>". Months before activation show no bar; card shows "Tracking since <date>". — `ui/InsightsScreen.kt` (`SummaryCard`, `TrendCard`)
 - Entries dated before activation update balances and Activity but never baselines. — same

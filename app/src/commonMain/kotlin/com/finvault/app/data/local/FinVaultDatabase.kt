@@ -28,7 +28,8 @@ import kotlinx.coroutines.IO
         LoanEntity::class,
         EpfAccountEntity::class,
         InvestmentSnapshotEntity::class,
-        InvestmentTxnEntity::class
+        InvestmentTxnEntity::class,
+        WealthSnapshot::class
     ],
     version = FinVaultDatabase.VERSION,
     exportSchema = true
@@ -56,9 +57,10 @@ abstract class FinVaultDatabase : RoomDatabase() {
     abstract fun epfDao(): EpfDao
 
     abstract fun investmentDao(): InvestmentDao
+    abstract fun wealthSnapshotDao(): WealthSnapshotDao
 
     companion object {
-        const val VERSION = 10
+        const val VERSION = 11
 
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -294,9 +296,21 @@ abstract class FinVaultDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    """CREATE TABLE IF NOT EXISTS wealth_snapshots (
+                        day TEXT NOT NULL PRIMARY KEY, cash INTEGER NOT NULL,
+                        investments INTEGER NOT NULL, marketValued INTEGER NOT NULL,
+                        epf INTEGER NOT NULL, cards INTEGER NOT NULL, loans INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
         private val database: FinVaultDatabase by lazy {
             databaseBuilder()
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
                 .build()

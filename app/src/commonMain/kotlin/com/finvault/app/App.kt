@@ -71,6 +71,7 @@ import com.finvault.app.ui.FinVaultTheme
 import com.finvault.app.ui.FvInsetDivider
 import com.finvault.app.ui.FvRadius
 import com.finvault.app.ui.HomeScreen
+import com.finvault.app.data.local.withCardDues
 import com.finvault.app.ui.InsightsScreen
 import com.finvault.app.ui.LocalHideAmounts
 import com.finvault.app.ui.SheetSecondaryButton
@@ -133,6 +134,7 @@ fun FinVaultApp(
     val mfTracking by portfolioViewModel.mfTracking.collectAsStateWithLifecycle()
     val portfolioBusy by portfolioViewModel.busy.collectAsStateWithLifecycle()
     val portfolioRefreshing by portfolioViewModel.refreshing.collectAsStateWithLifecycle()
+    val wealthChange by viewModel.wealthChange.collectAsStateWithLifecycle()
     val balances by viewModel.balances.collectAsStateWithLifecycle()
     val loans by viewModel.loans.collectAsStateWithLifecycle()
     val epfAccounts by viewModel.epfAccounts.collectAsStateWithLifecycle()
@@ -308,12 +310,7 @@ fun FinVaultApp(
                     Tab.HOME.name -> HomeScreen(
                         holdingsValueMinor = holdings.sumOf { it.valueMinor },
                         epfValueMinor = com.finvault.app.ui.epfCountedMinor(epfAccounts),
-                        balances = balances.map { b ->
-                            // Cards: what's really owed now (unpaid bill + new spends), not lifetime history.
-                            accountHealth[b.accountId]?.dueNowMinor
-                                ?.takeIf { b.accountType == "LIABILITY" }
-                                ?.let { b.copy(balanceMinor = it) } ?: b
-                        },
+                        balances = balances.withCardDues(accountHealth),
                         recent = transactions,
                         topCard = when (backupOffer) {
                             com.finvault.app.backup.LocalBackup.Offer.RESTORE -> { { com.finvault.app.ui.RestoreBackupCard { notify(it) } } }
@@ -343,6 +340,10 @@ fun FinVaultApp(
                     )
 
                     "INSIGHTS_MONTHLY" -> InsightsScreen(
+                        sources = com.finvault.app.ui.InsightSources(
+                            transactions, balances, accountHealth, loans, holdings,
+                            com.finvault.app.ui.epfCountedMinor(epfAccounts), wealthChange
+                        ),
                         month = month,
                         summary = summary,
                         categories = categories,

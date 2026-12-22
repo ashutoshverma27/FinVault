@@ -14,15 +14,24 @@ import com.finvault.app.domain.ledger.TransactionCommand
 import com.finvault.app.platform.Platform
 import com.finvault.app.platform.keyValueStore
 import kotlinx.coroutines.flow.SharingStarted
+import com.finvault.app.data.local.WealthChange
+import com.finvault.app.data.local.withCardDues
+import com.finvault.app.data.local.wealthSnapshot
+import com.finvault.app.finance.EpfMath
+import com.finvault.app.platform.today
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class FinanceViewModel : ViewModel() {
 
-    private val repository =
-        FinVaultRepository(FinVaultDatabase.getInstance())
+    private val database = FinVaultDatabase.getInstance()
+    private val repository = FinVaultRepository(database)
 
     val balances: StateFlow<List<AccountBalance>> =
         repository.observeBalances().stateIn(
@@ -42,14 +51,32 @@ class FinanceViewModel : ViewModel() {
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val healthTick = kotlinx.coroutines.flow.MutableStateFlow(0)
 
-    val accountHealth: StateFlow<Map<String, com.finvault.app.data.local.AccountHealth>> =
-        kotlinx.coroutines.flow.combine(repository.observeBalances(), healthTick) { _, _ -> }
-            .mapLatest {
-                // Only writes accounts whose status really changed, so this settles after one pass.
-                runCatching { repository.refreshAccountOwnership() }
-                runCatching { repository.accountHealth() }.getOrDefault(emptyMap())
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val reconciled = combine(repository.observeBalances(), healthTick) { balances, _ -> balances }
+        .mapLatest { balances ->
+            runCatching { repository.refreshAccountOwnership() }
+            balances to runCatching { repository.accountHealth() }.getOrNull()
+        }
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    val accountHealth = reconciled.map { it.second.orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    // Wait for real Room emissions from all sources before recording a day's latest observation.
+    val wealthChange = combine(reconciled, database.holdingDao().observeAll(), database.epfDao().observeAll()) {
+            (balances, health), holdings, epf ->
+        if (health == null || holdings.any { it.units > 0 && it.price <= 0 }) return@combine null
+        val snapshot = wealthSnapshot(
+            today().toString(), balances.withCardDues(health),
+            holdings.sumOf { it.valueMinor }, epf.sumOf { EpfMath.confirmedMinor(it) }
+        )
+        snapshot.takeUnless { it.cash == 0L && it.investments == 0L && it.epf == 0L && it.cards == 0L && it.loans == 0L }
+    }.distinctUntilChanged().map { snapshot ->
+        if (snapshot == null) return@map null
+        val dao = database.wealthSnapshotDao()
+        dao.save(snapshot)
+        dao.previous(snapshot.day)?.let { WealthChange(it, snapshot) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setChargeDue(cardId: String, transactionId: String, due: Boolean, allFromMerchant: Boolean) {
         viewModelScope.launch {

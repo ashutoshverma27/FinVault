@@ -63,6 +63,7 @@ import com.finvault.app.data.local.MonthlyTrendRow
 import com.finvault.app.data.local.TransactionListItem
 import com.finvault.app.finance.Activation
 import com.finvault.app.platform.addMonths
+import com.finvault.app.platform.today
 import com.finvault.app.platform.dayMonthLabel
 import com.finvault.app.platform.monthNumberCompat
 import com.finvault.app.platform.toLocalDate
@@ -74,7 +75,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
-fun InsightsScreen(
+internal fun InsightsScreen(
+    sources: InsightSources,
     month: YearMonth,
     summary: MonthlySummary,
     categories: List<MonthlyCategoryTotal>,
@@ -92,7 +94,11 @@ fun InsightsScreen(
 ) {
     val trendByMonth = trend.associate { it.monthKey to it.expenseMinor }
     val chartMonths = (5 downTo 0).map { trendWindowEnd(month).addMonths(-it) }
-    val previousExpense = trendByMonth[month.addMonths(-1).toString()] ?: 0L
+    val today = today()
+    val live = month == YearMonth(today.year, today.month)
+    val previousExpense = if (live) remember(sources.transactions, today) {
+        previousMonthToDate(sources.transactions, today)
+    } else trendByMonth[month.addMonths(-1).toString()] ?: 0L
     val comparableFrom = Activation.firstComparableMonth(activatedAt)
     val activationMonth = Activation.activationMonth(activatedAt)
     val comparisonNote = if (month >= activationMonth && month < comparableFrom) "Comparison from ${monthShort(comparableFrom.monthNumberCompat)}" else null
@@ -100,6 +106,7 @@ fun InsightsScreen(
     var openCategory by remember { mutableStateOf<MonthlyCategoryTotal?>(null) }
     var openMetric by remember { mutableStateOf<String?>(null) }
     val sortedTransactions = remember(monthTransactions, sort) { sort.apply(monthTransactions) }
+    val showInsights = !LocalHideAmounts.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -116,7 +123,11 @@ fun InsightsScreen(
             MonthSwitcher(month = month, onPrevious = onPreviousMonth, onNext = onNextMonth)
         }
 
-        item { Box(Modifier.animateContentSize()) { SummaryCard(summary, previousExpense.takeIf { month >= comparableFrom } ?: 0L, comparisonNote, onIncomeClick = { openMetric = "INCOME" }, onInvestedClick = { openMetric = "INVESTED" }) } }
+        if (showInsights) item {
+            InsightDeck(sources, month, activatedAt, onTransactionClick)
+        }
+
+        item { Box(Modifier.animateContentSize()) { SummaryCard(summary, previousExpense.takeIf { month >= comparableFrom } ?: 0L, comparisonNote, live, onIncomeClick = { openMetric = "INCOME" }, onInvestedClick = { openMetric = "INVESTED" }) } }
 
         if (pendingSms.pendingCount > 0) {
             item { PendingSmsCard(pendingSms, onOpenSms) }
@@ -326,6 +337,7 @@ private fun SummaryCard(
     summary: MonthlySummary,
     previousExpense: Long,
     comparisonNote: String?,
+    monthToDate: Boolean,
     onIncomeClick: () -> Unit,
     onInvestedClick: () -> Unit
 ) {
@@ -345,7 +357,7 @@ private fun SummaryCard(
             )
             Spacer(Modifier.width(10.dp))
             if (comparisonNote != null) Pill(text = comparisonNote, color = FvColors.Slate)
-            else ChangePill(summary.expenseMinor, previousExpense)
+            else ChangePill(summary.expenseMinor, previousExpense, monthToDate)
         }
 
         Spacer(Modifier.height(16.dp))
@@ -397,14 +409,14 @@ private fun SummaryCard(
 }
 
 @Composable
-private fun ChangePill(current: Long, previous: Long) {
+private fun ChangePill(current: Long, previous: Long, monthToDate: Boolean) {
     if (previous <= 0L || current <= 0L) return
     val change = (current - previous).toFloat() / previous
     val percent = abs(change * 100).roundToInt()
     if (percent == 0) return
     val up = change > 0
     Pill(
-        text = "$percent% vs last month",
+        text = if (monthToDate) "$percent% vs same days" else "$percent% vs last month",
         color = if (up) FvColors.Expense else FvColors.Income,
         icon = if (up) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown
     )

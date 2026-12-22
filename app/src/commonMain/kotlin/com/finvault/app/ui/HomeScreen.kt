@@ -193,14 +193,13 @@ private fun Greeting() {
 private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Long, epfMinor: Long) {
     // SIPs / broker payments are posted to the ledger's Investments account at cost.
     // Once a CAS is imported, its market value replaces that cost so investments aren't counted twice.
-    val investedAtCost = balances.firstOrNull { it.accountId == FinVaultRepository.INVESTMENTS }?.balanceMinor ?: 0L
-    val investments = if (holdingsValueMinor > 0) holdingsValueMinor else investedAtCost
-    val bankAndCash = balances
-        .filter { it.accountType == "ASSET" && it.accountId != FinVaultRepository.INVESTMENTS && it.isOwned }
-        .sumOf { it.balanceMinor }
-    val assets = bankAndCash + investments
-    val cardDues = balances.filter { it.accountType == "LIABILITY" && it.isOwned && !it.accountId.startsWith("loan_") }.sumOf { it.balanceMinor }
-    val netWorth = assets + epfMinor - cardDues
+    val snapshot = com.finvault.app.data.local.wealthSnapshot(
+        com.finvault.app.platform.today().toString(), balances, holdingsValueMinor, epfMinor
+    )
+    val investments = snapshot.investments
+    val bankAndCash = snapshot.cash
+    val cardDues = snapshot.cards
+    val netWorth = snapshot.netWorth
     val needsBalances = balances.any {
         (it.accountType == "ASSET" && it.balanceMinor < 0) || (it.accountType == "LIABILITY" && it.balanceMinor < 0)
     }
@@ -208,6 +207,7 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
         bankAndCash.coerceAtLeast(0L) to FvColors.Blue,
         investments.coerceAtLeast(0L) to FvColors.Purple,
         epfMinor.coerceAtLeast(0L) to FvColors.Mint,
+        snapshot.loans.coerceAtLeast(0L) to FvColors.Amber,
         cardDues.coerceAtLeast(0L) to FvColors.Coral
     ).filter { it.first > 0L }
 
@@ -248,6 +248,7 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
         NetWorthLine(if (holdingsValueMinor > 0) "Investments" else "Invested (cost)", money(investments), FvColors.Purple)
         if (epfMinor > 0) NetWorthLine("EPF", money(epfMinor), FvColors.Mint)
         NetWorthLine("Card dues", money(cardDues), FvColors.Coral)
+        if (snapshot.loans > 0) NetWorthLine("Loans", money(snapshot.loans), FvColors.Amber)
         if (needsBalances) {
             Spacer(Modifier.height(12.dp))
             Text(
