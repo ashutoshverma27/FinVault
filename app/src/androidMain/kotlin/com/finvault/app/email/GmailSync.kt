@@ -54,7 +54,7 @@ object GmailSync {
 
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_SYNC_VERSION = "sync_version"
-    private const val SYNC_VERSION = 12
+    private const val SYNC_VERSION = 15
     private const val KEY_LAST_SCANNED = "last_scanned"
     private const val KEY_LAST_DETECTED = "last_detected"
     private const val KEY_TOTAL_SCANNED = "total_scanned"
@@ -141,6 +141,7 @@ object GmailSync {
     suspend fun syncRecent(context: Context): Int = recentLock.withLock {
         withContext(Dispatchers.IO) {
             if (!isConnected(context)) return@withContext 0
+            if (!com.finvault.app.finance.Activation.isChosen()) return@withContext 0
             val token = silentToken(context) ?: return@withContext 0
             val p = prefs(context)
             val now = System.currentTimeMillis() / 1000
@@ -157,6 +158,15 @@ object GmailSync {
 
     /** Mail is read only from activation on; earlier mail is never imported. */
     private fun trackingStartSeconds(): Long = com.finvault.app.finance.Activation.firstLaunchMillis() / 1000
+
+    fun resetForTrackingStart(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_LAST_SYNC)
+            .remove(KEY_BACKLOG_QUERY)
+            .remove(KEY_PAGE_TOKEN)
+            .remove(KEY_LAST_RECENT)
+            .apply()
+    }
 
     private suspend fun process(token: String, ids: List<String>, database: FinVaultDatabase): Pair<Int, Int> {
         val mails = coroutineScope {
@@ -181,6 +191,7 @@ object GmailSync {
 
     private suspend fun syncLocked(context: Context, budgetMillis: Long): RunResult {
         if (!isConnected(context)) return RunResult(0, false)
+        if (!com.finvault.app.finance.Activation.isChosen()) return RunResult(0, false)
         val token = silentToken(context) ?: return RunResult(0, false)
         val database = FinVaultDatabase.getInstance()
         val p = prefs(context)

@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         if (!Features.AUTO_IMPORT) return
+        if (!com.finvault.app.finance.Activation.isChosen()) return
         // Catch up on any SMS that arrived while the live receiver couldn't run.
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) ==
             PackageManager.PERMISSION_GRANTED

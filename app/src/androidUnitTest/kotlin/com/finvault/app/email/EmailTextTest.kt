@@ -76,4 +76,25 @@ class EmailTextTest {
         assertNotNull(text, parsed)
         assertEquals("432112345678", parsed!!.referenceId)
     }
+
+    @Test
+    fun goldDueEmail_isNotATransaction() {
+        val text = EmailText.clean(
+            "Gold SIP reminder",
+            "Your daily gold SIP of Rs 50 shall be deducted from A/c XX1234 today.\nPlease maintain sufficient balance."
+        )
+        org.junit.Assert.assertNull(text, SmsParser.parse(text))
+    }
+
+    @Test
+    fun completedGoldEmail_isInvestmentEvenWithNextDue() {
+        val text = EmailText.clean(
+            "Gold SIP debit",
+            "INR 50.00 has been debited from your A/c XX1234 for gold purchase. UPI Ref 412345678901. Next SIP due on 31-12-26."
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(5_000L, parsed!!.amountMinor)
+        assertEquals("TRANSFER", parsed.suggestedType)
+    }
 }

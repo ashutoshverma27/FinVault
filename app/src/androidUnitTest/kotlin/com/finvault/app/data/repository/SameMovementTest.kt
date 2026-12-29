@@ -67,4 +67,36 @@ class SameMovementTest {
 
     @Test fun sharedTenDigitSuffixOnFullIds_isNotAMatch() =
         assertFalse(SameMovement.referencesMatch("432112345678", "992112345678") == true)
+
+    @Test fun bankAndPhonePeSameAmount_areCompanions() =
+        assertTrue(SameMovement.companionAlerts(true, false, true, 5 * min, investment = false))
+
+    @Test fun twoBankAlerts_areNotCompanions() =
+        assertFalse(SameMovement.companionAlerts(true, true, true, 5 * min, investment = false))
+
+    @Test fun goldCompanion_allowsEmailLag() =
+        assertTrue(SameMovement.companionAlerts(true, false, true, 120 * min, investment = true))
+
+    @Test fun goldCompanion_sameDayDelayedEmail_isDuplicate() =
+        assertTrue(SameMovement.companionAlerts(true, false, true, 8 * 60 * min, investment = true, sameDay = true))
+
+    @Test fun goldCompanion_nextDaySameAmount_isNotDuplicate() =
+        assertFalse(SameMovement.companionAlerts(true, false, true, 24 * 60 * min, investment = true, sameDay = false))
+
+    @Test fun goldAppAndPhonePeSameDay_areInvestmentCopies() =
+        assertTrue(SameMovement.investmentCopies(true, true, true, 40 * min, sameDay = true))
+
+    @Test fun twoBankGoldDebitsSameDay_areNotInvestmentCopies() =
+        assertFalse(
+            SameMovement.investmentCopies(true, true, true, 10 * min, sameDay = true, aBankSender = true, bBankSender = true)
+        )
+
+    @Test fun goldCopiesNextDay_areNotMerged() =
+        assertFalse(SameMovement.investmentCopies(true, true, true, 24 * 60 * min, sameDay = false))
+
+    @Test fun pluxeeSmsAndEmail_areSameIssuerCopies() =
+        assertTrue(SameMovement.sameIssuerCopies("pluxee", "pluxee", true, 10 * min, crossChannel = true))
+
+    @Test fun twoPluxeeSms_areNotSameIssuerCopies() =
+        assertFalse(SameMovement.sameIssuerCopies("pluxee", "pluxee", true, 10 * min, crossChannel = false))
 }

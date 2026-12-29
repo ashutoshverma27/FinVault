@@ -27,4 +27,22 @@ object SmsImportScheduler {
                 request
             )
     }
+
+    fun restart(context: Context) {
+        val request = OneTimeWorkRequestBuilder<SmsImportWorker>()
+            .setBackoffCriteria(
+                BackoffPolicy.EXPONENTIAL,
+                30,
+                TimeUnit.SECONDS
+            )
+            .addTag(SmsImportWorker.TAG)
+            .build()
+
+        WorkManager.getInstance(context.applicationContext)
+            .enqueueUniqueWork(
+                SmsImportWorker.UNIQUE_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                request
+            )
+    }
 }

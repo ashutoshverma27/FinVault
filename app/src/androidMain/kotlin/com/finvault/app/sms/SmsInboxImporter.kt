@@ -89,6 +89,8 @@ object SmsIngestion {
         body: String,
         receivedAt: Long
     ) {
+        if (!com.finvault.app.finance.Activation.isChosen()) return
+        if (receivedAt < com.finvault.app.finance.Activation.firstLaunchMillis()) return
         val database = FinVaultDatabase.getInstance()
         val observation = buildObservation(sender, body, receivedAt)
         com.finvault.app.data.repository.FinVaultRepository(database)

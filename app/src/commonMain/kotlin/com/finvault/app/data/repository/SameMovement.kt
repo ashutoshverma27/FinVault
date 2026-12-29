@@ -63,6 +63,60 @@ object SameMovement {
         return a.length >= 10 && b.length >= 10 && a.takeLast(10) == b.takeLast(10)
     }
 
+    /**
+     * A bank alert and a payment-app / gold-merchant alert for the same rupee amount,
+     * close in time, are one payment even when they quote different IDs.
+     * Two bank alerts with different full references stay two payments.
+     */
+    fun companionAlerts(
+        aBankSender: Boolean,
+        bBankSender: Boolean,
+        amountSame: Boolean,
+        gapMillis: Long,
+        investment: Boolean,
+        sameDay: Boolean = false
+    ): Boolean {
+        if (!amountSame || aBankSender == bBankSender) return false
+        if (investment && sameDay) return true
+        val window = if (investment) WINDOW else CLOSE
+        return gapMillis <= window
+    }
+
+    /**
+     * PhonePe / gold-app copies of one daily gold debit. Same amount on the same
+     * day (or within a few hours across midnight) is one investment. Different
+     * days stay two, even when the rupee amount is identical.
+     */
+    fun investmentCopies(
+        aInvestment: Boolean,
+        bInvestment: Boolean,
+        amountSame: Boolean,
+        gapMillis: Long,
+        sameDay: Boolean,
+        aBankSender: Boolean = false,
+        bBankSender: Boolean = false
+    ): Boolean {
+        if (!aInvestment || !bInvestment || !amountSame) return false
+        // Two bank debits of the same gold amount stay two unless a shared reference already matched.
+        if (aBankSender && bBankSender) return false
+        return sameDay || gapMillis <= WINDOW
+    }
+
+    /** SMS and email from the same wallet / app, same amount, close in time. */
+    fun sameIssuerCopies(
+        aIssuer: String?,
+        bIssuer: String?,
+        amountSame: Boolean,
+        gapMillis: Long,
+        crossChannel: Boolean,
+        sameDay: Boolean = false,
+        investment: Boolean = false
+    ): Boolean {
+        if (!amountSame || !crossChannel || aIssuer == null || aIssuer != bIssuer) return false
+        if (investment && sameDay) return true
+        return gapMillis <= WINDOW
+    }
+
     private fun fullNetworkRef(ref: String?) =
         ref != null && ref.length >= 12 && ref.all { it.isDigit() }
 

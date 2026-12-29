@@ -7,6 +7,9 @@ import com.finvault.app.platform.nowMillis
 import com.finvault.app.platform.startMillis
 import com.finvault.app.platform.systemZone
 import com.finvault.app.platform.toLocalDate
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.YearMonth
 
@@ -17,20 +20,58 @@ import kotlinx.datetime.YearMonth
  */
 object Activation {
     private const val KEY = "activated_at"
+    private const val CHOSEN = "tracking_start_chosen"
     private val prefs by lazy { keyValueStore("finvault_ledger") }
+    private val _revision = MutableStateFlow(0)
+    val revision: StateFlow<Int> = _revision.asStateFlow()
 
-    /** First launch of this install; saved once. */
+    /** True after the one-time start date has been saved. */
+    fun isChosen(): Boolean {
+        if (prefs.getInt(CHOSEN, 0) == 1) return true
+        // Older installs already stored a start on first launch; keep tracking on upgrade.
+        if (prefs.getLong(KEY, 0L) > 0L) {
+            prefs.putInt(CHOSEN, 1)
+            return true
+        }
+        return false
+    }
+
+    fun needsChoice(): Boolean = !isChosen()
+
+    /** Default shown on the one-time picker: a previously saved start, otherwise today. */
+    fun suggestedStartMillis(): Long {
+        val saved = prefs.getLong(KEY, 0L)
+        return if (saved > 0L) saved else nowMillis()
+    }
+
+    /**
+     * Tracking start. After the one-time choice this is that date. Before it, callers
+     * must not import SMS or mail; the unsaved fallback is "now" so a stray query
+     * cannot pull history.
+     */
     fun firstLaunchMillis(): Long {
         val saved = prefs.getLong(KEY, 0L)
         if (saved > 0L) return saved
-        val now = nowMillis()
-        prefs.putLong(KEY, now)
-        return now
+        return nowMillis()
     }
 
-    /** Activation is the earlier of first launch and the first entry recorded (restored backups keep their start). */
+    /** Saves the start date once. Later calls are ignored. */
+    fun setOnce(startMillis: Long): Boolean {
+        if (isChosen()) return false
+        val start = minOf(startMillis, nowMillis())
+        prefs.putLong(KEY, start)
+        prefs.putInt(CHOSEN, 1)
+        _revision.value = _revision.value + 1
+        return true
+    }
+
+    /**
+     * After the start date is chosen, that date is activation. Until then, a restored
+     * backup can still pull activation back to its first recorded entry.
+     */
     fun resolve(firstLaunchMillis: Long, firstRecordedMillis: Long?): Long =
-        minOf(firstLaunchMillis, firstRecordedMillis ?: firstLaunchMillis)
+        if (isChosen()) firstLaunchMillis
+        else minOf(firstLaunchMillis, firstRecordedMillis ?: firstLaunchMillis)
 
     fun activationMonth(activatedAt: Long, zone: TimeZone = systemZone): YearMonth =
         activatedAt.toLocalDate(zone).let { YearMonth(it.year, it.month) }

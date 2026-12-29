@@ -17,6 +17,12 @@ class FinVaultApplication : Application() {
         Platform.hooks = object : PlatformHooks {
             override fun decryptSms(body: String) = SmsBodyCrypto.decrypt(body)
             override fun enqueueFullSmsImport() = SmsInboxImporter.enqueueFullImport(app)
+            override fun onTrackingStartChosen() {
+                com.finvault.app.sms.SmsImportWorker.resetForTrackingStart(app)
+                com.finvault.app.sms.SmsImportScheduler.restart(app)
+                GmailSync.resetForTrackingStart(app)
+                if (GmailSync.isConnected(app)) GmailSyncWorker.syncNow(app)
+            }
             override fun gmailConnected() = GmailSync.isConnected(app)
             override fun gmailConnect() {
                 GmailSync.markConnected(app)

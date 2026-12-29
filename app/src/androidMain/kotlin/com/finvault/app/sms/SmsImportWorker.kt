@@ -74,6 +74,8 @@ class SmsImportWorker(
                 )
             }
 
+            if (!com.finvault.app.finance.Activation.isChosen()) return Result.success()
+
             val database = FinVaultDatabase.getInstance()
             val dao = database.smsObservationDao()
 
@@ -317,6 +319,7 @@ class SmsImportWorker(
         // framework, which sorts by date ASCENDING and broke pagination.
         //
         // Only the inbox is read: sent messages and drafts are not bank alerts.
+        if (!com.finvault.app.finance.Activation.isChosen()) return emptyList()
         val since = com.finvault.app.finance.Activation.firstLaunchMillis()
         val cursor = applicationContext.contentResolver.query(
             Telephony.Sms.Inbox.CONTENT_URI,
@@ -442,7 +445,7 @@ class SmsImportWorker(
         private const val KEY_WATERMARK_ID = "watermark_id"
         private const val KEY_SCAN_VERSION = "scan_version"
 
-        private const val CURRENT_SCAN_VERSION = 7
+        private const val CURRENT_SCAN_VERSION = 10
 
         private const val PAGE_SIZE = 100
         private const val MAX_PAGES_PER_WORKER = 10
@@ -453,6 +456,20 @@ class SmsImportWorker(
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             return prefs.getBoolean(KEY_COMPLETED, false) &&
                     prefs.getInt(KEY_SCAN_VERSION, 1) >= CURRENT_SCAN_VERSION
+        }
+
+        /** Drop the previous scan so the inbox is read again from the chosen start date. */
+        fun resetForTrackingStart(context: Context) {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .remove(KEY_HAS_POSITION)
+                .remove(KEY_LAST_DATE)
+                .remove(KEY_LAST_ID)
+                .remove(KEY_SCANNED)
+                .remove(KEY_INSERTED)
+                .remove(KEY_COMPLETED)
+                .remove(KEY_WATERMARK_DATE)
+                .remove(KEY_WATERMARK_ID)
+                .commit()
         }
     }
 }

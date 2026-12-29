@@ -19,10 +19,11 @@ under the right section, with the enforcing code location. Update existing lines
   absorbs an earlier pending copy of the same reference.
   — `SameMovement.matches`, `removeEmailDuplicates`, `EmailText.clean`, `SmsParser.extractReference`,
   `SmsIngestion.insertIfNew`, `FinVaultRepository.mergePendingSamePayment`, `TransactionAuditTest` B01–B19
-- Payment-app / low-confidence alerts that repeat a recorded payment's reference are merged,
-  not left in review (where they'd be added twice).
+- Payment-app / low-confidence alerts that repeat a recorded payment's reference, or that match a nearby bank debit of the same amount, are merged, not left in review (where they'd be added twice). Two bank alerts with different full references stay two payments.
 - Never merge two real payments that merely look alike: same amount + same time but
   different reference or different balance-after (e.g. two ₹3,500 SIPs) stay **two**.
+- A stray number, order total, or bare transaction ID in an SMS or email is **not** a transaction. A real alert names a completed debit / credit / UPI spend and an account, card, wallet or UPI reference. — `SmsParser.parse` / `amountLooksLikeThisPayment`
+- One Pluxee / meal-card spend is **one** transaction. The Pluxee SMS and the Pluxee email merge even when they quote different IDs. — `SmsTransactionMapper.issuerKey`, `SameMovement.sameIssuerCopies`, `FinVaultRepository.sameIssuerCopyAs`
 
 ## Classifying correctly
 - **Credit card bill payment is never income.** It's a TRANSFER bank → card (card-side
@@ -31,7 +32,9 @@ under the right section, with the enforcing code location. Update existing lines
 - Transfers between own accounts (same ref on debit + credit, own name as payee) are
   TRANSFERs — neither spending nor income.
 - Refunds / reversals reduce spending in the original category; not income.
-- Count completed UPI and card purchases once in monthly spending. Daily UPI/DR and UPI/CR alerts count even without a verb. Exclude pending/failed alerts, ATM cash movements and verified own transfers. — `SmsParser.parse`, `MonthlyOverviewDao.observeMonthlySummary`, `TransactionAuditTest` A01–A10
+- Count completed UPI and card purchases once in monthly spending. Daily UPI/DR and UPI/CR alerts count even without a verb. A normal UPI spend such as chai must be tracked even when the alert says "UPI payment … successful" next to the account or UPI ref. Payment-app alerts (PhonePe / GPay / Paytm) that name the amount are added, then merged with the bank debit. Pluxee meal-wallet spends are expenses from the Pluxee wallet, not credit-card spends. Daily spends stay tracked even when the same SMS also prints the next SIP / EMI due date. Exclude pending/failed alerts, ATM cash movements and verified own transfers. — `SmsParser.parse` / `isIncompleteAlert`, `FinVaultRepository.autoPostSms`, `MonthlyOverviewDao.observeMonthlySummary`, `TransactionAuditTest` A01–A10
+- One gold investment is one ledger row, counted as Invested. Bank debit, PhonePe / gold-app SMS and email merge even when they quote different IDs, including copies that arrive later the same day. Two real daily gold debits on different days, or with different balances, stay two. Grams credited to a gold locker are not income. — `SmsParser.investmentPattern` / `isGoldInvestment`, `SameMovement.companionAlerts` / `investmentCopies`, `FinVaultRepository.companionPaymentAs` / `promoteToInvestmentIfNeeded`
+- Due / pending SMS or email is not a transaction: gold SIP due, mandate due, "will/shall be deducted", "to be deducted", "upcoming debit", card / loan / gold due reminders. A completed debit is kept even if it also names the next due date. — `SmsParser.parse` / `isIncompleteAlert`
 
 ## Credit card dues
 - A card due the user enters (Add card, "Amount due · tap to update") also sets the card's liability balance via an ADJUSTMENT (never spending), so Liabilities / net worth include it and paying that bill brings the card to 0, not below. — `FinVaultRepository.setCardDue`
@@ -71,7 +74,7 @@ under the right section, with the enforcing code location. Update existing lines
   (Gmail) so history is re-scanned.
 
 ## Safety / data
-- Never store OTP / verification messages; ignore promos, reminders, failed txns.
+- Never store OTP / verification messages; ignore promos, reminders, failed txns. Due and pending alerts are ignored the same way. — `SmsParser.parse` / `isIncompleteAlert`
 - Debug builds: switching git branches must never crash or wipe the on-device DB; fresh emulator DBs get sample data. — `androidMain/.../data/local/DebugSchemaReconciler.kt`, `DebugSeedData.kt`, called from `platform/Platform.android.kt` (`databaseBuilder`)
 
 ## When you change detection rules
@@ -131,11 +134,11 @@ under the right section, with the enforcing code location. Update existing lines
 - Build the independent finance features locally. Review imported statements against existing entries before posting, preserve original match counts, and derive credit, tax, policy, cash-flow and fund insights from dated evidence. — `reports/`, `ui/ReportsScreen.kt`, `FinanceViewModel`, `data/local/FinVaultDatabase.kt` (11→12)
 - FinVault / OwnWealth v3 should feel like magic through accurate, proactive connections across enabled sources. Show the figures behind each finding, flag balance discrepancies, compare like periods and label estimates. — `ui/MoneyInsights.kt`, `ui/InsightDeck.kt`, `ui/InsightsScreen.kt`, `finance/LoanMath.kt`
 - Net worth subtracts outstanding loans and current card dues. Compare locally observed days only, using the same investment valuation basis. The Home card and insight copy never show a negative net worth; the figure stops at ₹0. — `data/local/WealthSnapshot.kt`, `FinanceViewModel.wealthChange`, `ui/HomeScreen.kt` (`NetWorthCard`), `ui/MoneyInsights.kt`
-- Tracking starts at activation (first launch, or the first recorded entry if earlier, e.g. a restored backup); no history import is needed. — `finance/Activation.kt`, `MonthlyFinanceViewModel.activatedAt`
+- Tracking starts at a date the user picks once after install. That prompt is not shown again. Until the date is saved, SMS and mail are not imported. An upgrade that already stored a start date keeps tracking without asking again. — `finance/Activation.kt` (`setOnce`, `needsChoice`, `isChosen`), `ui/TrackingStartDialog.kt`, `App.kt`
 - Baselines use only full calendar months tracked after activation: the 6-month "Avg" needs ≥1 full month, else "Not enough data yet"; "% vs last month" needs last month fully tracked, else "Comparison from <Mon>". Months before activation show no bar; card shows "Tracking since <date>". — `ui/InsightsScreen.kt` (`SummaryCard`, `TrendCard`)
 - Entries dated before activation update balances and Activity but never baselines. — same
 - Never invent patterns: when data is insufficient, say so instead of showing a number.
-- Forward-only = user sets opening balances / card dues manually once, then SMS, Gmail and notifications keep everything updated. SMS and mail **before activation (first launch) are never read or imported**: every inbox query and Gmail search is bounded to activation. Live SMS (`RECEIVE_SMS`) and notifications are new by nature. — `SmsImportWorker.query`, `GmailSync.trackingStartSeconds`, `Features.AUTO_IMPORT = true`, manifest SMS permissions
+- Forward-only = user sets opening balances / card dues manually once, then SMS, Gmail and notifications keep everything updated. SMS and mail **before the chosen tracking start are never read or imported**: every inbox query and Gmail search is bounded to that date. Live SMS (`RECEIVE_SMS`) and notifications are ignored until the start date is saved. — `SmsImportWorker.query`, `GmailSync.trackingStartSeconds`, `SmsIngestion.storeIncoming`, `Features.AUTO_IMPORT = true`, manifest SMS permissions
 
 ## Portfolio
 - Mutual funds go under the **MF** tab. ETFs, even with an "INF" ISIN in a demat (CDSL / NSDL) CAS, are

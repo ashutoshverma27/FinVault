@@ -157,6 +157,8 @@ fun FinVaultApp(
     val categories by monthlyViewModel.categories.collectAsStateWithLifecycle()
     val trend by monthlyViewModel.spendingTrend.collectAsStateWithLifecycle()
     val activatedAt by monthlyViewModel.activatedAt.collectAsStateWithLifecycle()
+    val trackingRevision by com.finvault.app.finance.Activation.revision.collectAsStateWithLifecycle()
+    val needsTrackingStart = remember(trackingRevision) { com.finvault.app.finance.Activation.needsChoice() }
     val monthPendingSms by monthlyViewModel.pendingSmsSummary.collectAsStateWithLifecycle()
     val monthTransactions by monthlyViewModel.monthTransactions.collectAsStateWithLifecycle()
 
@@ -697,6 +699,13 @@ fun FinVaultApp(
                     }
                 }
             )
+        }
+        if (needsTrackingStart) {
+            com.finvault.app.ui.TrackingStartDialog { start ->
+                if (com.finvault.app.finance.Activation.setOnce(start)) {
+                    com.finvault.app.platform.Platform.hooks.onTrackingStartChosen()
+                }
+            }
         }
     }
 }

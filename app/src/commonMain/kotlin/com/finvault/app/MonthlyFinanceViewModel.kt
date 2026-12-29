@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
+import com.finvault.app.finance.Activation
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MonthlyFinanceViewModel : ViewModel() {
@@ -84,15 +85,17 @@ class MonthlyFinanceViewModel : ViewModel() {
             emptyList<MonthlyTrendRow>()
         )
 
-    private val firstLaunchMillis = com.finvault.app.finance.Activation.firstLaunchMillis()
-
-    val activatedAt = dao.observeFirstRecordedAt()
-        .map { com.finvault.app.finance.Activation.resolve(firstLaunchMillis, it) }
+    val activatedAt = Activation.revision
+        .flatMapLatest {
+            dao.observeFirstRecordedAt().map { first ->
+                Activation.resolve(Activation.firstLaunchMillis(), first)
+            }
+        }
         .distinctUntilChanged()
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
-            firstLaunchMillis
+            Activation.firstLaunchMillis()
         )
 
     val pendingSmsSummary = monthFlow

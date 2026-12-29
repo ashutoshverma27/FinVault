@@ -57,6 +57,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         private const val REFERENCE_WINDOW = 3 * 24 * 60 * 60_000L
         private const val EXACT_REFERENCE_WINDOW = SameMovement.EXACT_REFERENCE_WINDOW
         private const val CROSS_CHANNEL_WINDOW = SameMovement.WINDOW
+        /** Daily gold copies can arrive any time that calendar day; next day's SIP stays separate. */
+        private const val GOLD_COPY_WINDOW = 24 * 60 * 60_000L
         /** Parser confidence needed to add an alert without review (amount + account / direction evidence). */
         private const val AUTO_POST_MIN_CONFIDENCE = 70
         private const val SAME_PAYMENT_WINDOW = 7 * 24 * 60 * 60_000L
@@ -99,11 +101,21 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         // Uncertain alerts wait for the user: weak parse, or a sender that isn't a bank /
         // card issuer (payment apps and merchants usually repeat the bank's own alert).
         // One that quotes the reference of a payment already in the ledger is that payment.
+        // A payment-app / gold alert of the same amount as a nearby bank debit is that debit.
         if (item.confidence < AUTO_POST_MIN_CONFIDENCE || SmsTransactionMapper.knownBank(item.sender) == null) {
-            val recordedAs = runCatching { sameReferenceAs(applyAccountAliases(mapped), item.id) }.getOrNull()
-                ?: return false
-            database.smsObservationDao().markMerged(item.id, recordedAs)
-            return true
+            val aliased = applyAccountAliases(mapped)
+            val recordedAs = runCatching { sameReferenceAs(aliased, item.id) }.getOrNull()
+                ?: runCatching { companionPaymentAs(aliased, item) }.getOrNull()
+            if (recordedAs != null) {
+                database.smsObservationDao().markMerged(item.id, recordedAs)
+                promoteToInvestmentIfNeeded(recordedAs, plain, aliased)
+                return true
+            }
+            val paymentApp = SmsTransactionMapper.knownBank(item.sender) == null &&
+                    (SmsTransactionMapper.isPaymentApp(item.sender) ||
+                            SmsTransactionMapper.isBankName(SmsTransactionMapper.bankFor(item.sender, plain)) ||
+                            SmsParser.isGoldInvestment(plain))
+            if (item.confidence < AUTO_POST_MIN_CONFIDENCE || !paymentApp) return false
         }
 
         return runCatching {
@@ -117,6 +129,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 if (recordedAs != null) {
                     // Keep the link: this alert is evidence for that transaction.
                     database.smsObservationDao().markMerged(item.id, recordedAs)
+                    promoteToInvestmentIfNeeded(recordedAs, plain, posting)
                     return@withTransaction
                 }
 
@@ -135,23 +148,182 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             }
             val postedId = database.smsObservationDao().getById(item.id)?.linkedTransactionId
                 ?: database.transactionDao().getTransactionIdForSms(item.id)
-            if (postedId != null) mergePendingSamePayment(postedId, mapped)
+            if (postedId != null) {
+                mergePendingSamePayment(postedId, mapped, item)
+                promoteToInvestmentIfNeeded(postedId, plain, mapped)
+            }
             true
         }.getOrDefault(false)
     }
 
-    /** A later bank alert absorbs earlier payment-app / email copies of the same reference. */
-    private suspend fun mergePendingSamePayment(transactionId: String, posting: SmsPosting) {
-        val ref = posting.referenceId ?: return
+    /** A later bank alert absorbs earlier payment-app / email copies of the same payment. */
+    private suspend fun mergePendingSamePayment(
+        transactionId: String,
+        posting: SmsPosting,
+        posted: SmsObservationEntity
+    ) {
+        val ref = posting.referenceId
         val amount = posting.command.amountMinor
+        val postedBank = SmsTransactionMapper.knownBank(posted.sender) != null
+        val postedGold = SmsParser.isGoldInvestment(
+            com.finvault.app.platform.Platform.hooks.decryptSms(posted.body)
+        )
         database.smsObservationDao().getAllPendingOldestFirst().forEach { pending ->
-            val parsed = runCatching {
-                SmsParser.parse(com.finvault.app.platform.Platform.hooks.decryptSms(pending.body))
-            }.getOrNull() ?: return@forEach
-            if (parsed.amountMinor == amount && SameMovement.referencesMatch(ref, parsed.referenceId) == true) {
+            val body = com.finvault.app.platform.Platform.hooks.decryptSms(pending.body)
+            val parsed = runCatching { SmsParser.parse(body) }.getOrNull() ?: return@forEach
+            val sameRef = ref != null && SameMovement.referencesMatch(ref, parsed.referenceId) == true
+            val gap = kotlin.math.abs(pending.receivedAt - posted.receivedAt)
+            val pendingGold = SmsParser.isGoldInvestment(body)
+            val investment = postedGold || pendingGold || posting.command.toAccountId == INVESTMENTS
+            val sameDay = sameLocalDay(pending.receivedAt, posted.receivedAt)
+            val pendingBank = SmsTransactionMapper.knownBank(pending.sender) != null
+            val companion = SameMovement.companionAlerts(
+                aBankSender = postedBank,
+                bBankSender = pendingBank,
+                amountSame = parsed.amountMinor == amount,
+                gapMillis = gap,
+                investment = investment,
+                sameDay = sameDay
+            )
+            val goldCopy = SameMovement.investmentCopies(
+                postedGold || posting.command.toAccountId == INVESTMENTS,
+                pendingGold,
+                parsed.amountMinor == amount,
+                gap,
+                sameDay,
+                postedBank,
+                pendingBank
+            )
+            val sameIssuer = SameMovement.sameIssuerCopies(
+                aIssuer = SmsTransactionMapper.issuerKey(posted.sender),
+                bIssuer = SmsTransactionMapper.issuerKey(pending.sender),
+                amountSame = parsed.amountMinor == amount,
+                gapMillis = gap,
+                crossChannel = posted.sender.startsWith("EMAIL:") != pending.sender.startsWith("EMAIL:"),
+                sameDay = sameDay,
+                investment = investment
+            )
+            if (parsed.amountMinor == amount && (sameRef || companion || goldCopy || sameIssuer)) {
                 database.smsObservationDao().markMerged(pending.id, transactionId)
+                if (SmsParser.isGoldInvestment(body)) {
+                    promoteToInvestmentIfNeeded(transactionId, body, posting)
+                }
             }
         }
+    }
+
+    /**
+     * Payment-app or gold-merchant copy of a bank debit already in the ledger.
+     * Different reference IDs are normal: PhonePe quotes its txn id, the bank quotes the UPI RRN.
+     */
+    private suspend fun companionPaymentAs(posting: SmsPosting, item: SmsObservationEntity): String? {
+        val command = posting.command
+        val outgoing = command.type == TransactionCommand.Type.EXPENSE ||
+                (command.type == TransactionCommand.Type.TRANSFER && command.fromAccountId == posting.ownAccountId)
+        if (!outgoing) return null
+        val thisBank = SmsTransactionMapper.knownBank(item.sender) != null
+        val gold = SmsParser.isGoldInvestment(
+            com.finvault.app.platform.Platform.hooks.decryptSms(item.body)
+        ) || command.toAccountId == INVESTMENTS
+        val searchWindow = if (gold) GOLD_COPY_WINDOW else SameMovement.WINDOW
+        return database.transactionDao().findByAmount(
+            listOf("EXPENSE", "TRANSFER"), command.amountMinor,
+            command.occurredAt - searchWindow, command.occurredAt + searchWindow
+        ).firstOrNull { candidate ->
+            if (candidate.sourceObservationId == item.id) return@firstOrNull false
+            val otherSender = candidate.sourceObservationId
+                ?.let { database.smsObservationDao().getById(it)?.sender } ?: return@firstOrNull false
+            val otherBank = SmsTransactionMapper.knownBank(otherSender) != null
+            val gap = kotlin.math.abs(candidate.occurredAt - command.occurredAt)
+            val sameDay = sameLocalDay(candidate.occurredAt, command.occurredAt)
+            val otherGold = candidate.toAccountId == INVESTMENTS ||
+                    candidate.sourceObservationId?.let { id ->
+                        database.smsObservationDao().getById(id)?.let { obs ->
+                            SmsParser.isGoldInvestment(com.finvault.app.platform.Platform.hooks.decryptSms(obs.body))
+                        }
+                    } == true
+            val companion = SameMovement.companionAlerts(
+                thisBank, otherBank, true, gap, gold || otherGold, sameDay
+            )
+            val goldCopy = SameMovement.investmentCopies(
+                gold, otherGold, true, gap, sameDay, thisBank, otherBank
+            )
+            val sameIssuer = SameMovement.sameIssuerCopies(
+                SmsTransactionMapper.issuerKey(item.sender),
+                SmsTransactionMapper.issuerKey(otherSender),
+                true,
+                gap,
+                item.sender.startsWith("EMAIL:") != otherSender.startsWith("EMAIL:"),
+                sameDay,
+                gold || otherGold
+            )
+            if (!companion && !goldCopy && !sameIssuer) return@firstOrNull false
+            val outgoingSide = candidate.fromAccountId
+            outgoingSide != null && sameOwnAccount(outgoingSide, posting.ownAccountId)
+        }?.id
+    }
+
+    /** Pluxee / PhonePe SMS and the matching email for that same spend or load. */
+    private suspend fun sameIssuerCopyAs(posting: SmsPosting, item: SmsObservationEntity): String? {
+        val command = posting.command
+        val thisEmail = item.sender.startsWith("EMAIL:")
+        val gold = SmsParser.isGoldInvestment(
+            com.finvault.app.platform.Platform.hooks.decryptSms(item.body)
+        ) || command.toAccountId == INVESTMENTS
+        val searchWindow = if (gold) GOLD_COPY_WINDOW else SameMovement.WINDOW
+        return database.transactionDao().findByAmount(
+            listOf("EXPENSE", "INCOME", "TRANSFER", "REFUND"), command.amountMinor,
+            command.occurredAt - searchWindow, command.occurredAt + searchWindow
+        ).firstOrNull { candidate ->
+            if (candidate.sourceObservationId == item.id) return@firstOrNull false
+            if (candidate.type != command.type.name) return@firstOrNull false
+            val otherSender = candidate.sourceObservationId
+                ?.let { database.smsObservationDao().getById(it)?.sender } ?: return@firstOrNull false
+            val gap = kotlin.math.abs(candidate.occurredAt - command.occurredAt)
+            if (!SameMovement.sameIssuerCopies(
+                    SmsTransactionMapper.issuerKey(item.sender),
+                    SmsTransactionMapper.issuerKey(otherSender),
+                    true,
+                    gap,
+                    thisEmail != otherSender.startsWith("EMAIL:"),
+                    sameLocalDay(candidate.occurredAt, command.occurredAt),
+                    gold
+                )
+            ) return@firstOrNull false
+            database.smsObservationDao().countLinked(candidate.id, if (thisEmail) 1 else 0) == 0
+        }?.id
+    }
+
+    /** Bank debit posted as spending; a later gold alert turns that row into an investment. */
+    private suspend fun promoteToInvestmentIfNeeded(transactionId: String, body: String, posting: SmsPosting) {
+        if (!SmsParser.isGoldInvestment(body) && posting.command.toAccountId != INVESTMENTS) return
+        val tx = database.transactionDao().getTransaction(transactionId) ?: return
+        if (tx.type == "TRANSFER" && tx.toAccountId == INVESTMENTS) return
+        if (tx.type != "EXPENSE" && tx.type != "TRANSFER") return
+        val from = tx.fromAccountId ?: posting.ownAccountId
+        val smsId = tx.sourceObservationId
+        val status = smsId?.let { database.smsObservationDao().getById(it)?.status } ?: "AUTO_POSTED"
+        val linked = database.smsObservationDao().getByStatus("MERGED")
+            .filter { it.linkedTransactionId == transactionId }
+        database.accountDao().insertAccounts(
+            listOf(com.finvault.app.data.local.AccountEntity(INVESTMENTS, "Investments", "ASSET", isSystem = true))
+        )
+        deleteTransaction(transactionId)
+        recordInternal(
+            TransactionCommand(
+                title = if (tx.title.startsWith("Investment")) tx.title else "Investment · Gold",
+                amountMinor = tx.amountMinor,
+                type = TransactionCommand.Type.TRANSFER,
+                fromAccountId = from,
+                toAccountId = INVESTMENTS,
+                note = tx.note,
+                occurredAt = tx.occurredAt
+            ),
+            smsId,
+            if (status == "MERGED") "AUTO_POSTED" else status
+        )
+        val newId = smsId?.let { database.transactionDao().getTransactionIdForSms(it) } ?: return
+        linked.forEach { database.smsObservationDao().markMerged(it.id, newId) }
     }
 
     /** Accounts the user (or the automatic clean-up) merged: post to the surviving account. */
@@ -486,9 +658,18 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     /** The transaction this alert duplicates, or null if it's a new payment. */
     private suspend fun alreadyRecordedAs(posting: SmsPosting, smsId: String): String? {
         sameReferenceAs(posting, smsId)?.let { return it }
+        database.smsObservationDao().getById(smsId)?.let { item ->
+            companionPaymentAs(posting, item)?.let { return it }
+            sameIssuerCopyAs(posting, item)?.let { return it }
+        }
         val command = posting.command
         val ref = posting.referenceId
-        val window = if (ref != null) EXACT_REFERENCE_WINDOW else CROSS_CHANNEL_WINDOW
+        val gold = command.toAccountId == INVESTMENTS
+        val window = when {
+            ref != null -> EXACT_REFERENCE_WINDOW
+            gold -> GOLD_COPY_WINDOW
+            else -> CROSS_CHANNEL_WINDOW
+        }
         val candidates = database.transactionDao().findByAmount(
             listOf("EXPENSE", "INCOME", "TRANSFER", "REFUND"), command.amountMinor,
             command.occurredAt - window, command.occurredAt + window
@@ -535,6 +716,17 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             if (other.isEmail != self.isEmail && SameMovement.matches(self, other) &&
                 database.smsObservationDao().countLinked(candidate.id, if (self.isEmail) 1 else 0) == 0
             ) return candidate.id
+
+            // Daily gold: bank SMS and a same-day email / app copy are one investment even
+            // when the email lags past the usual close window and quotes a different id.
+            val goldCopy = command.toAccountId == INVESTMENTS || candidate.toAccountId == INVESTMENTS
+            if (goldCopy && other.isEmail != self.isEmail &&
+                sameLocalDay(candidate.occurredAt, command.occurredAt) &&
+                database.smsObservationDao().countLinked(candidate.id, if (self.isEmail) 1 else 0) == 0
+            ) {
+                val side = if (outgoing) candidate.fromAccountId else candidate.toAccountId
+                if (side != null && sameOwnAccount(side, posting.ownAccountId)) return candidate.id
+            }
 
             // Same channel: only a matching reference proves a duplicate. Same amount and time
             // alone is not enough (two identical SIPs / payments are common).
@@ -602,6 +794,11 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         }?.id
     }
 
+    private fun sameLocalDay(a: Long, b: Long): Boolean {
+        val zone = com.finvault.app.platform.systemZone
+        return a.toLocalDate(zone) == b.toLocalDate(zone)
+    }
+
     /** Same own account, allowing one alert to name it generically or under another bank name. */
     private fun sameOwnAccount(a: String, b: String): Boolean {
         if (a == b) return true
@@ -642,14 +839,26 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         database.withTransaction {
             dao.getEmailTransactions().forEach { email ->
                 val emailMovement = movementOf(email, referenceOf(email)) ?: return@forEach
-                val window = if (emailMovement.reference != null) EXACT_REFERENCE_WINDOW else CROSS_CHANNEL_WINDOW
+                val window = when {
+                    emailMovement.reference != null -> EXACT_REFERENCE_WINDOW
+                    email.toAccountId == INVESTMENTS -> GOLD_COPY_WINDOW
+                    else -> CROSS_CHANNEL_WINDOW
+                }
                 val match = dao.findByAmount(
                     listOf("EXPENSE", "INCOME", "TRANSFER", "REFUND"), email.amountMinor,
                     email.occurredAt - window, email.occurredAt + window
                 ).firstOrNull { candidate ->
                     candidate.id != email.id && candidate.sourceObservationId != null &&
                             linkedEmailCount(candidate.id) == 0 &&
-                            movementOf(candidate, referenceOf(candidate))?.let { !it.isEmail && SameMovement.matches(emailMovement, it) } == true
+                            movementOf(candidate, referenceOf(candidate))?.let { smsMov ->
+                                !smsMov.isEmail && (
+                                    SameMovement.matches(emailMovement, smsMov) ||
+                                        (email.toAccountId == INVESTMENTS && candidate.toAccountId == INVESTMENTS &&
+                                            sameLocalDay(email.occurredAt, candidate.occurredAt) &&
+                                            email.fromAccountId != null && candidate.fromAccountId != null &&
+                                            sameOwnAccount(email.fromAccountId, candidate.fromAccountId))
+                                    )
+                            } == true
                 } ?: return@forEach
 
                 val emailSms = email.sourceObservationId?.let { smsDao.getById(it) }

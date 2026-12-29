@@ -435,4 +435,178 @@ class SmsParserTest {
         val sms = parsed("INR 499.00 debited from your account XX1234 towards ZOMATO via UPI. UPI Transaction ID: 432112345678")
         assertEquals("432112345678", sms.referenceId)
     }
+
+    @Test
+    fun hdfcChaiUpi_isTrackedAsFoodSpend() {
+        val sms = parsed(
+            "Rs.120.00 debited from a/c **4821 on 03-08-26 to VPA chaipoint@ybl (UPI Ref No 621847362514). Not you? Call 18002586161."
+        )
+        assertEquals(12_000L, sms.amountMinor)
+        assertEquals("EXPENSE", sms.suggestedType)
+        assertEquals("4821", sms.accountHint)
+        assertEquals("621847362514", sms.referenceId)
+        assertEquals(FinVaultRepository.FOOD_EXPENSE, sms.suggestedCategoryId)
+    }
+
+    @Test
+    fun upiPaymentSuccessful_withoutDebitVerb_isExpense() {
+        val sms = parsed(
+            "Your UPI payment of Rs.20.00 from A/c XX1234 to chaiwala@ybl is successful. UPI Ref No 412345678901"
+        )
+        assertEquals(2_000L, sms.amountMinor)
+        assertEquals("EXPENSE", sms.suggestedType)
+        assertEquals("412345678901", sms.referenceId)
+    }
+
+    @Test
+    fun bankDebitThatAlsoSaysPaymentSuccessful_isKept() {
+        val sms = parsed(
+            "Rs 20.00 paid to CHAIWALA. Payment successful. Avl Bal Rs 5000.00 A/c XX1234 UPI Ref 412345678901"
+        )
+        assertEquals(2_000L, sms.amountMinor)
+        assertEquals("EXPENSE", sms.suggestedType)
+    }
+
+    @Test
+    fun phonePePaidToChai_isExpense() {
+        val sms = parsed("Paid Rs.20.00 to CHAIWALA on PhonePe. UPI transaction ID 412345678901 from HDFC Bank a/c XX1234")
+        assertEquals(2_000L, sms.amountMinor)
+        assertEquals("EXPENSE", sms.suggestedType)
+    }
+
+    @Test
+    fun merchantReceiptWithoutBankDebit_isStillRejected() {
+        assertNull(SmsParser.parse("Thank you for your payment of Rs 20 at CHAI POINT."))
+    }
+
+    @Test
+    fun goldPurchase_isInvestmentTransfer() {
+        val sms = parsed(
+            "Dear Customer, Rs.500.00 has been debited from your A/c XX1234 for gold purchase on PhonePe. UPI Ref 412345678901"
+        )
+        assertEquals(50_000L, sms.amountMinor)
+        assertEquals("TRANSFER", sms.suggestedType)
+        assertEquals(FinVaultRepository.INVESTMENTS, sms.suggestedDestinationId)
+    }
+
+    @Test
+    fun goldLockerCredit_isInvestmentNotIncome() {
+        val sms = parsed(
+            "You have successfully purchased 0.0654 gm of 24K gold worth Rs.500. Txn ID T241229123456. Paid via UPI."
+        )
+        assertEquals(50_000L, sms.amountMinor)
+        assertEquals("TRANSFER", sms.suggestedType)
+        assertEquals(FinVaultRepository.INVESTMENTS, sms.suggestedDestinationId)
+    }
+
+    @Test
+    fun strayAmountInOrderEmail_isRejected() {
+        assertNull(
+            SmsParser.parse(
+                "Your order is confirmed. Transaction ID 889977665544. Amount Rs 1,299.00. Track your package."
+            )
+        )
+    }
+
+    @Test
+    fun paymentSuccessfulWithoutAccountOrUpi_isRejected() {
+        assertNull(SmsParser.parse("Payment of Rs 499.00 is successful. Transaction ID 556677889900."))
+    }
+
+    @Test
+    fun pluxeeMealSpend_isWalletExpenseNotCreditCard() {
+        val sms = parsed(
+            "Rs. 40.00 spent from Pluxee Meal wallet, card no.xx 1234 on 17-08-2026 16:03:14 at NEW SHAKTHI. Avl bal Rs.24342.81."
+        )
+        assertEquals(4_000L, sms.amountMinor)
+        assertEquals("EXPENSE", sms.suggestedType)
+        assertEquals(FinVaultRepository.BANK, sms.suggestedAccountId)
+        assertEquals("1234", sms.accountHint)
+    }
+
+    @Test
+    fun completedGoldSip_keepsDebitEvenWhenNextDueIsNamed() {
+        val sms = parsed(
+            "INR 50.00 has been debited from your A/c XX1234 for gold purchase on PhonePe. UPI Ref 412345678901. Next SIP due on 31-12-26"
+        )
+        assertEquals(5_000L, sms.amountMinor)
+        assertEquals("TRANSFER", sms.suggestedType)
+        assertEquals(FinVaultRepository.INVESTMENTS, sms.suggestedDestinationId)
+    }
+
+    @Test
+    fun completedEmi_keepsDebitEvenWhenNextDueIsNamed() {
+        val sms = parsed("EMI of Rs 5000 debited from A/c XX1234 towards home loan. Next EMI due on 05-01-27")
+        assertEquals(500_000L, sms.amountMinor)
+        assertEquals("EXPENSE", sms.suggestedType)
+    }
+
+    @Test
+    fun dailyGoldSipExecuted_isInvestment() {
+        val sms = parsed("Daily Gold SIP of Rs.50 executed successfully. 0.006 gm added to your locker.")
+        assertEquals(5_000L, sms.amountMinor)
+        assertEquals("TRANSFER", sms.suggestedType)
+        assertEquals(FinVaultRepository.INVESTMENTS, sms.suggestedDestinationId)
+    }
+
+    @Test
+    fun goldLockerCreditWithoutUpi_isInvestmentNotIncome() {
+        val sms = parsed("0.006 gm of gold credited to your SafeGold locker. Amount Rs 50.")
+        assertEquals(5_000L, sms.amountMinor)
+        assertEquals("TRANSFER", sms.suggestedType)
+        assertEquals(FinVaultRepository.INVESTMENTS, sms.suggestedDestinationId)
+    }
+
+    @Test
+    fun phonePePaidWithoutAccount_isExpense() {
+        val sms = parsed("Paid Rs.20 to CHAIWALA on PhonePe")
+        assertEquals(2_000L, sms.amountMinor)
+        assertEquals("EXPENSE", sms.suggestedType)
+    }
+
+    @Test
+    fun phonePeGoldPaid_isInvestment() {
+        val sms = parsed("PhonePe: Rs 50 paid for digital gold. Txn ID T241229999999")
+        assertEquals(5_000L, sms.amountMinor)
+        assertEquals("TRANSFER", sms.suggestedType)
+        assertEquals(FinVaultRepository.INVESTMENTS, sms.suggestedDestinationId)
+    }
+
+    @Test
+    fun shallBeDebitedGoldSip_isRejected() {
+        assertNull(
+            SmsParser.parse(
+                "Dear Customer, this is to inform you that Rs.50.00 shall be debited from your A/c XX1234 towards gold SIP"
+            )
+        )
+    }
+
+    @Test
+    fun toBeDeductedSip_isRejected() {
+        assertNull(SmsParser.parse("Rs 50 to be deducted from A/c XX1234 towards SIP"))
+    }
+
+    @Test
+    fun preDebitShallBeDeducted_isRejected() {
+        assertNull(
+            SmsParser.parse("Pre-debit notification: Rs 50 shall be deducted from A/c XX1234 for gold SIP on 30-12-26")
+        )
+    }
+
+    @Test
+    fun goldSipDueToday_isRejected() {
+        assertNull(
+            SmsParser.parse("Gold SIP of Rs 50 is due today. Debit from A/c XX1234. Please ensure sufficient balance.")
+        )
+    }
+
+    @Test
+    fun mandateDue_isRejected() {
+        assertNull(SmsParser.parse("Mandate due: Rs 50 gold SIP. A/c XX1234 will be debited tomorrow"))
+    }
+
+    @Test
+    fun upcomingLoanDebit_isRejected() {
+        assertNull(SmsParser.parse("Upcoming debit: INR 5000 from A/c XX1234 for loan EMI"))
+    }
 }

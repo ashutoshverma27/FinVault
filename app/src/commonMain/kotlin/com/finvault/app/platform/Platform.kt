@@ -31,6 +31,8 @@ expect fun rememberReportPicker(onPicked: (ByteArray?) -> Unit): () -> Unit
 interface PlatformHooks {
     fun decryptSms(body: String): String = body
     fun enqueueFullSmsImport() {}
+    /** After the one-time tracking start is saved, rescan SMS and mail from that date. */
+    fun onTrackingStartChosen() {}
     fun gmailConnected(): Boolean = false
     fun gmailConnect() {}
     fun gmailSyncNow() {}

@@ -42,7 +42,8 @@ object SmsTransactionMapper {
         "CANBNK" to "Canara", "UNION" to "Union Bank", "UBI" to "Union Bank", "FEDERAL" to "Federal",
         "FEDBNK" to "Federal", "RBL" to "RBL", "AUBANK" to "AU Bank", "IDBI" to "IDBI", "CITI" to "Citi",
         "SCB" to "Standard Chartered", "HSBC" to "HSBC", "PYTMBK" to "Paytm Bank", "PAYTMB" to "Paytm Bank", "AIRBNK" to "Airtel Bank", "AIRTPB" to "Airtel Bank",
-        "AMEX" to "Amex", "AMERICANEXPRESS" to "Amex", "AEXP" to "Amex", "SBICARD" to "SBI", "SBICRD" to "SBI", "ONECARD" to "OneCard", "SLICE" to "Slice", "JUPITER" to "Jupiter", "FI" to "Fi"
+        "AMEX" to "Amex", "AMERICANEXPRESS" to "Amex", "AEXP" to "Amex", "SBICARD" to "SBI", "SBICRD" to "SBI", "ONECARD" to "OneCard", "SLICE" to "Slice", "JUPITER" to "Jupiter", "FI" to "Fi",
+        "PLUXEE" to "Pluxee", "SODEXO" to "Pluxee"
     )
 
     /**
@@ -232,6 +233,34 @@ object SmsTransactionMapper {
 
     /** [name] is a bank / card issuer we know (not a fallback built from an unknown sender). */
     fun isBankName(name: String): Boolean = name in bankNames.values || name in bodyBankNames.values
+
+    /** PhonePe / GPay / Paytm and similar wallets. Their alerts often repeat the bank debit. */
+    fun isPaymentApp(sender: String): Boolean {
+        val raw = sender.removePrefix("EMAIL:").uppercase()
+        return listOf(
+            "PHONPE", "PHONEPE", "PAYTM", "GPAY", "GOOGLEPAY", "BHIM",
+            "MOBIKWIK", "FREECHARGE", "JIOPAY",
+            "SAFEGOLD", "MMTC", "AUGMONT", "GULLAK", "MYJAR"
+        ).any { raw.contains(it) }
+    }
+
+    /** Same issuer on SMS and email, e.g. AD-PLUXEE and EMAIL:pluxee.in. */
+    fun issuerKey(sender: String): String? {
+        knownBank(sender)?.let { return it.lowercase().replace(Regex("[^a-z0-9]"), "") }
+        val raw = sender.removePrefix("EMAIL:").uppercase()
+        return when {
+            raw.contains("PLUXEE") || raw.contains("SODEXO") -> "pluxee"
+            raw.contains("PHONPE") || raw.contains("PHONEPE") -> "phonepe"
+            raw.contains("PAYTM") -> "paytm"
+            raw.contains("GPAY") || raw.contains("GOOGLEPAY") -> "gpay"
+            raw.contains("SAFEGOLD") || raw.contains("SAFE GOLD") -> "safegold"
+            raw.contains("MMTC") -> "mmtc"
+            raw.contains("AUGMONT") -> "augmont"
+            raw.contains("GULLAK") -> "gullak"
+            raw.contains("MYJAR") || raw.contains("JARAPP") -> "jar"
+            else -> null
+        }
+    }
 
     fun bankName(sender: String): String {
         knownBank(sender)?.let { return it }
