@@ -27,6 +27,8 @@ object SameMovement {
     const val WINDOW = 3 * 60 * 60_000L
     /** Same reference: can be days apart (delayed statement-style alerts). */
     const val REFERENCE_WINDOW = 3 * 24 * 60 * 60_000L
+    /** Exact full reference on SMS and email: still one payment if the mail is several days late. */
+    const val EXACT_REFERENCE_WINDOW = 14 * 24 * 60 * 60_000L
     /** Emails often quote a different id than the SMS; then they must be this close. */
     const val CONFLICTING_REFERENCE_WINDOW = 15 * 60_000L
     private const val CLOSE = 30 * 60_000L
@@ -34,11 +36,14 @@ object SameMovement {
     fun matches(a: Movement, b: Movement): Boolean {
         if (a.amountMinor != b.amountMinor) return false
         val gap = kotlin.math.abs(a.occurredAt - b.occurredAt)
-        val sameReference = references(a.reference, b.reference)
-        val maxGap = when (sameReference) {
-            true -> REFERENCE_WINDOW
-            false -> CONFLICTING_REFERENCE_WINDOW
-            null -> WINDOW
+        val sameReference = referencesMatch(a.reference, b.reference)
+        if (sameReference == false && fullNetworkRef(a.reference) && fullNetworkRef(b.reference)) return false
+        val exact = a.reference != null && b.reference != null && a.reference.equals(b.reference, ignoreCase = true)
+        val maxGap = when {
+            exact -> EXACT_REFERENCE_WINDOW
+            sameReference == true -> REFERENCE_WINDOW
+            sameReference == false -> CONFLICTING_REFERENCE_WINDOW
+            else -> WINDOW
         }
         if (gap > maxGap) return false
         // A matching reference proves it's one payment, however late the second alert came.
@@ -50,11 +55,16 @@ object SameMovement {
         return outgoing || incoming
     }
 
-    private fun references(a: String?, b: String?): Boolean? {
+    fun referencesMatch(a: String?, b: String?): Boolean? {
         if (a == null || b == null) return null
-        if (a == b) return true
+        if (a.equals(b, ignoreCase = true)) return true
+        // Two full network IDs must match exactly; a shared last-10 suffix is not enough.
+        if (fullNetworkRef(a) && fullNetworkRef(b)) return false
         return a.length >= 10 && b.length >= 10 && a.takeLast(10) == b.takeLast(10)
     }
+
+    private fun fullNetworkRef(ref: String?) =
+        ref != null && ref.length >= 12 && ref.all { it.isDigit() }
 
     private fun specific(id: String) = id.startsWith("bank_") || id.startsWith("card_")
 

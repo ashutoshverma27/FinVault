@@ -23,6 +23,12 @@ object EmailText {
         """(?i)(₹|\bINR\b|\bRs\.?\s*\d|debited|credited|spent|refund|reversed|withdrawn|received|sent|paid)"""
     )
 
+    /** Reference labels and the value on the next line, which banks often split across rows. */
+    private val refFact = Regex(
+        """(?i)(reference(?:\s*(?:number|no\.?|id))?|ref(?:erence)?\s*(?:no|number|id)|rrn|utr|upi\s*(?:ref|transaction)|txn\s*id|transaction\s*id)"""
+    )
+    private val refValue = Regex("""^[A-Z0-9]{6,24}$""", RegexOption.IGNORE_CASE)
+
     private val blockTag = Regex("""(?i)<\s*(br|/p|/div|/tr|/li|/td|/h[1-6]|/table)\b[^>]*>""")
 
     fun htmlToText(html: String): String {
@@ -49,10 +55,17 @@ object EmailText {
             .flatMap { it.replace(Regex("""\s+"""), " ").split(Regex("""(?<=[.!?;])\s+(?=[A-Za-z₹])""")) }
             .map { it.trim() }
             .filter { it.isNotEmpty() && (billFact.containsMatchIn(it) || !noise.containsMatchIn(it)) }
-        val hits = sentences.indices.filter { moneyOrVerb.containsMatchIn(sentences[it]) || billFact.containsMatchIn(sentences[it]) }
-        val keep = if (hits.isEmpty()) sentences.indices.toSet()
-        else hits.flatMap { listOf(it - 1, it, it + 1) }.filter { it in sentences.indices }.toSortedSet()
-        val text = keep.joinToString(" ") { sentences[it] }
+        val hits = sentences.indices.filter {
+            moneyOrVerb.containsMatchIn(sentences[it]) || billFact.containsMatchIn(sentences[it]) ||
+                    refFact.containsMatchIn(sentences[it])
+        }
+        val keep = if (hits.isEmpty()) sentences.indices.toMutableSet()
+        else hits.flatMap { listOf(it - 1, it, it + 1) }.filter { it in sentences.indices }.toMutableSet()
+        sentences.indices.forEach { i ->
+            if (refFact.containsMatchIn(sentences[i]) || refValue.matches(sentences[i])) keep += i
+            if (i > 0 && refFact.containsMatchIn(sentences[i - 1]) && sentences[i].any { it.isDigit() }) keep += i
+        }
+        val text = keep.sorted().joinToString(" ") { sentences[it] }
         val cleanSubject = subject.takeUnless { noise.containsMatchIn(it) }.orEmpty()
         return "$cleanSubject. $text".trim().take(1500)
     }

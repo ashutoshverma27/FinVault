@@ -55,6 +55,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         private const val CARD_PAYMENT_WINDOW = 3 * 24 * 60 * 60_000L
         /** Two SMS quoting the same reference can arrive days apart (NEFT batches, delayed alerts). */
         private const val REFERENCE_WINDOW = 3 * 24 * 60 * 60_000L
+        private const val EXACT_REFERENCE_WINDOW = SameMovement.EXACT_REFERENCE_WINDOW
         private const val CROSS_CHANNEL_WINDOW = SameMovement.WINDOW
         /** Parser confidence needed to add an alert without review (amount + account / direction evidence). */
         private const val AUTO_POST_MIN_CONFIDENCE = 70
@@ -132,7 +133,25 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     else -> recordInternal(posting.command, item.id, "AUTO_POSTED")
                 }
             }
-        }.isSuccess
+            val postedId = database.smsObservationDao().getById(item.id)?.linkedTransactionId
+                ?: database.transactionDao().getTransactionIdForSms(item.id)
+            if (postedId != null) mergePendingSamePayment(postedId, mapped)
+            true
+        }.getOrDefault(false)
+    }
+
+    /** A later bank alert absorbs earlier payment-app / email copies of the same reference. */
+    private suspend fun mergePendingSamePayment(transactionId: String, posting: SmsPosting) {
+        val ref = posting.referenceId ?: return
+        val amount = posting.command.amountMinor
+        database.smsObservationDao().getAllPendingOldestFirst().forEach { pending ->
+            val parsed = runCatching {
+                SmsParser.parse(com.finvault.app.platform.Platform.hooks.decryptSms(pending.body))
+            }.getOrNull() ?: return@forEach
+            if (parsed.amountMinor == amount && SameMovement.referencesMatch(ref, parsed.referenceId) == true) {
+                database.smsObservationDao().markMerged(pending.id, transactionId)
+            }
+        }
     }
 
     /** Accounts the user (or the automatic clean-up) merged: post to the surviving account. */
@@ -345,11 +364,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
      * Same reference, allowing for banks that print only the last digits.
      * Returns null when either side has no reference (unknown).
      */
-    private fun referencesMatch(a: String?, b: String?): Boolean? {
-        if (a == null || b == null) return null
-        if (a == b) return true
-        return a.length >= 10 && b.length >= 10 && a.takeLast(10) == b.takeLast(10)
-    }
+    private fun referencesMatch(a: String?, b: String?): Boolean? = SameMovement.referencesMatch(a, b)
 
     private fun isOwnAsset(accountId: String?) = accountId == BANK || accountId?.startsWith("bank_") == true
 
@@ -473,7 +488,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         sameReferenceAs(posting, smsId)?.let { return it }
         val command = posting.command
         val ref = posting.referenceId
-        val window = if (ref != null) REFERENCE_WINDOW else CROSS_CHANNEL_WINDOW
+        val window = if (ref != null) EXACT_REFERENCE_WINDOW else CROSS_CHANNEL_WINDOW
         val candidates = database.transactionDao().findByAmount(
             listOf("EXPENSE", "INCOME", "TRANSFER", "REFUND"), command.amountMinor,
             command.occurredAt - window, command.occurredAt + window
@@ -530,7 +545,14 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
             // Card bill payments have a bank-side and a card-side SMS; findPartner merges those.
             if (candidate.type == command.type.name && sameRef == true &&
                 command.type != TransactionCommand.Type.TRANSFER
-            ) return candidate.id
+            ) {
+                val side = if (outgoing) candidate.fromAccountId else candidate.toAccountId
+                val exact = candidateRef != null && ref != null && candidateRef.equals(ref, ignoreCase = true)
+                val gap = kotlin.math.abs(candidate.occurredAt - command.occurredAt)
+                if (side != null && sameOwnAccount(side, posting.ownAccountId) &&
+                    (exact || gap <= REFERENCE_WINDOW)
+                ) return candidate.id
+            }
 
             if (candidate.type == "TRANSFER" && command.type != TransactionCommand.Type.TRANSFER) {
                 val between = isOwnSpecific(candidate.fromAccountId) && isOwnSpecific(candidate.toAccountId)
@@ -564,15 +586,19 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 (command.type == TransactionCommand.Type.TRANSFER && command.fromAccountId == posting.ownAccountId)
         return database.transactionDao().findByAmount(
             listOf("EXPENSE", "INCOME", "TRANSFER", "REFUND"), command.amountMinor,
-            command.occurredAt - REFERENCE_WINDOW, command.occurredAt + REFERENCE_WINDOW
+            command.occurredAt - EXACT_REFERENCE_WINDOW, command.occurredAt + EXACT_REFERENCE_WINDOW
         ).firstOrNull { candidate ->
             if (candidate.sourceObservationId == smsId) return@firstOrNull false
             if (cardBill && candidate.type == "TRANSFER" && isCard(candidate.toAccountId) &&
                 candidate.sourceObservationId?.let { database.smsObservationDao().getById(it)?.status } == "AUTO_POSTED"
             ) return@firstOrNull false
+            val candidateRef = referenceOf(candidate)
+            if (referencesMatch(ref, candidateRef) != true) return@firstOrNull false
+            val exact = candidateRef != null && ref.equals(candidateRef, ignoreCase = true)
+            val gap = kotlin.math.abs(candidate.occurredAt - command.occurredAt)
+            if (!exact && gap > REFERENCE_WINDOW) return@firstOrNull false
             val side = if (outgoing) candidate.fromAccountId else candidate.toAccountId
-            side != null && sameOwnAccount(side, posting.ownAccountId) &&
-                    referencesMatch(ref, referenceOf(candidate)) == true
+            side != null && sameOwnAccount(side, posting.ownAccountId)
         }?.id
     }
 
@@ -616,7 +642,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         database.withTransaction {
             dao.getEmailTransactions().forEach { email ->
                 val emailMovement = movementOf(email, referenceOf(email)) ?: return@forEach
-                val window = if (emailMovement.reference != null) REFERENCE_WINDOW else CROSS_CHANNEL_WINDOW
+                val window = if (emailMovement.reference != null) EXACT_REFERENCE_WINDOW else CROSS_CHANNEL_WINDOW
                 val match = dao.findByAmount(
                     listOf("EXPENSE", "INCOME", "TRANSFER", "REFUND"), email.amountMinor,
                     email.occurredAt - window, email.occurredAt + window

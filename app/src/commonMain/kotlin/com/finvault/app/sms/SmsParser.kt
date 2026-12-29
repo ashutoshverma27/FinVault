@@ -75,6 +75,9 @@ object SmsParser {
         """(?i)\b(debited|credited|withdrawn|deposited|deposit|spent|paid|purchased?|transferred|received|sent|deducted|charged|refunded|reversed|txn|transaction|credit(?!\s*card)|debit(?!\s*card))\b"""
     )
 
+    /** Compact UPI paths such as UPI/DR/ref/merchant, which often omit a verb. */
+    private val upiPathPattern = Regex("""(?i)\bUPI/(?:P2[AM]|DR|CR|MOB)/""")
+
     // A reference to an account / card / payment rail.
     private val instrumentPattern = Regex(
         """(?i)(\ba/?c\b|\bacct?\b|\baccount\b|\bcard\b|\bupi\b|\bvpa\b|\bwallet\b|\bneft\b|\bimps\b|\brtgs\b|\bref(?:\s*no)?\b|\butr\b|\batm\b|\bpos\b|[x*]{1,}\d{3,6})"""
@@ -116,7 +119,7 @@ object SmsParser {
 
     // Payment requests, reminders and scheduled debits are not completed transactions.
     private val requestOrFuturePattern = Regex(
-        """(?i)(has requested|requested money|collect request|request(?:ed)? (?:of|for) (?:rs|inr|₹)|will be (?:debited|charged|deducted|auto[\s-]?debited)|is due|due (?:on|by|today|tomorrow|in \d+)|due date|payment due|amount due|bill (?:is )?generated|statement (?:is )?generated|please pay|pay now|to be debited|scheduled for|reminder|overdue|last date|recharge (?:now|today|immediately)|(?:plan|pack|validity|subscription) (?:will )?(?:expire|expires|expiring|expired|ends|ending)|expir(?:es|ing) (?:on|today|tomorrow|in)|pending (?:bill|payment|amount)|upcoming (?:bill|payment|debit))"""
+        """(?i)(has requested|requested money|collect request|request(?:ed)? (?:of|for) (?:rs|inr|₹)|will be (?:debited|charged|deducted|auto[\s-]?debited)|is due|due (?:on|by|today|tomorrow|in \d+)|due date|payment due|amount due|bill (?:is )?generated|statement (?:is )?generated|please pay|pay now|to be debited|scheduled for|reminder|overdue|last date|recharge (?:now|today|immediately)|(?:plan|pack|validity|subscription) (?:will )?(?:expire|expires|expiring|expired|ends|ending)|expir(?:es|ing) (?:on|today|tomorrow|in)|pending (?:bill|payment|amount)|upcoming (?:bill|payment|debit)|(?:is|are|still|currently) pending)"""
     )
 
     private val failedPattern = Regex(
@@ -177,6 +180,8 @@ object SmsParser {
 
     private val referencePatterns = listOf(
         Regex("""(?i)\bUPI/(?:P2[AM]|DR|CR|MOB)/(\d{9,18})"""),
+        Regex("""(?i)\b(?:UPI\s*)?Transaction\s*ID\s*[:#-]?\s*([A-Z0-9]{6,24})\b"""),
+        Regex("""(?i)\bReference\s*(?:number|no\.?|id)?\s*[:#-]?\s*([A-Z0-9]{6,24})\b"""),
         Regex(
             """(?i)\b(?:upi\s*ref(?:erence)?|imps\s*ref|neft\s*ref|ref(?:erence)?|utr|rrn|upi|imps|neft|txn|transaction)""" +
                     """\s*(?:no|num|number|id)?\.?\s*[:#-]?\s*(?:is\s*)?([A-Z0-9]{6,24})\b"""
@@ -368,7 +373,7 @@ object SmsParser {
         // Never store OTP or verification messages.
         if (otpPattern.containsMatchIn(message)) return null
 
-        if (!transactionVerbPattern.containsMatchIn(message)) return null
+        if (!transactionVerbPattern.containsMatchIn(message) && !upiPathPattern.containsMatchIn(message)) return null
         if (!instrumentPattern.containsMatchIn(message)) return null
 
         if (requestOrFuturePattern.containsMatchIn(message)) return null

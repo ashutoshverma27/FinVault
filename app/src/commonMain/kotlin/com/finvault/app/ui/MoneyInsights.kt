@@ -204,7 +204,7 @@ private fun InsightSources.currentInsights(baseline: List<List<TransactionListIt
             val lead = if (invested > 0 && change < 0) "Investments rose ${formatInr(invested)}, yet net worth fell"
                 else if (change > 0) "Net worth rose" else "Net worth fell"
             add(MoneyInsight("Since ${before.day}", "$lead ${formatInr(abs(change))}",
-                "Tracked net worth moved from ${formatInr(before.netWorth)} to ${formatInr(after.netWorth)}. Changes include deposits and edits.\n" +
+                "Tracked net worth moved from ${formatInr(before.netWorth.coerceAtLeast(0L))} to ${formatInr(after.netWorth.coerceAtLeast(0L))}. Changes include deposits and edits.\n" +
                     "Cash  ${formatInr(after.cash - before.cash)}\nInvestments  ${formatInr(invested)}\n" +
                     "EPF  ${formatInr(after.epf - before.epf)}\nCard debt  ${formatInr(after.cards - before.cards)}\n" +
                     "Loan debt  ${formatInr(after.loans - before.loans)}"))

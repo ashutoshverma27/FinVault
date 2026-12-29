@@ -415,4 +415,24 @@ class SmsParserTest {
         assertEquals("4321", sms.accountHint)
         assertTrue(sms.accountIsDebitCard)
     }
+
+    @Test
+    fun upiDrPath_withoutVerb_isExpense() {
+        val sms = parsed("HDFC A/c XX1234 INR 499.00 UPI/DR/432112345678/ZOMATO")
+        assertEquals(49_900L, sms.amountMinor)
+        assertEquals("EXPENSE", sms.suggestedType)
+        assertEquals("432112345678", sms.referenceId)
+        assertEquals("Zomato", sms.merchant)
+    }
+
+    @Test
+    fun pendingUpi_isIgnored() {
+        assertNull(SmsParser.parse("Your UPI transaction of Rs 499 from A/c XX1234 is pending. UPI Ref 432112345678"))
+    }
+
+    @Test
+    fun upiTransactionIdLabel_extractsReference() {
+        val sms = parsed("INR 499.00 debited from your account XX1234 towards ZOMATO via UPI. UPI Transaction ID: 432112345678")
+        assertEquals("432112345678", sms.referenceId)
+    }
 }

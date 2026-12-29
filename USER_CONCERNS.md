@@ -8,12 +8,17 @@ under the right section, with the enforcing code location. Update existing lines
 
 ## Counting each payment once
 - Same UPI ref / RRN / UTR / transaction ID + same amount = **one transaction**, whatever the
-  type each alert was classified as (expense vs transfer, etc.) and however late the second
-  alert arrives (within 3 days). — `FinVaultRepository.sameReferenceAs`
+  type each alert was classified as (expense vs transfer, etc.). An exact full reference still
+  matches if the email is up to 14 days late; a truncated last-10 match stays within 3 days.
+  Two full 12-digit IDs must match exactly. — `FinVaultRepository.sameReferenceAs`, `SameMovement.referencesMatch`
 - Bank sends both **SMS and email** for one payment → **one transaction**. Emails can lag
-  hours; a matching reference is enough even if one side doesn't name the account.
+  hours or days; a matching reference is enough even if one side doesn't name the account.
   Retain both observations linked to one balanced posting, with the strongest bank account evidence.
-  — `SameMovement.matches`, `removeEmailDuplicates`, `TransactionAuditTest` B01–B19 (open failures in `docs/TRANSACTION_AUDIT.md`)
+  Identical SMS and email text are kept as two observations. Reference rows split across email
+  lines, and labels like "UPI Transaction ID", must still yield the reference. A later bank alert
+  absorbs an earlier pending copy of the same reference.
+  — `SameMovement.matches`, `removeEmailDuplicates`, `EmailText.clean`, `SmsParser.extractReference`,
+  `SmsIngestion.insertIfNew`, `FinVaultRepository.mergePendingSamePayment`, `TransactionAuditTest` B01–B19
 - Payment-app / low-confidence alerts that repeat a recorded payment's reference are merged,
   not left in review (where they'd be added twice).
 - Never merge two real payments that merely look alike: same amount + same time but
@@ -26,7 +31,7 @@ under the right section, with the enforcing code location. Update existing lines
 - Transfers between own accounts (same ref on debit + credit, own name as payee) are
   TRANSFERs — neither spending nor income.
 - Refunds / reversals reduce spending in the original category; not income.
-- Count completed UPI and card purchases once in monthly spending. Exclude pending/failed alerts, ATM cash movements and verified own transfers. — `SmsParser.parse`, `MonthlyOverviewDao.observeMonthlySummary`, `TransactionAuditTest` A01–A10 (open failures in `docs/TRANSACTION_AUDIT.md`)
+- Count completed UPI and card purchases once in monthly spending. Daily UPI/DR and UPI/CR alerts count even without a verb. Exclude pending/failed alerts, ATM cash movements and verified own transfers. — `SmsParser.parse`, `MonthlyOverviewDao.observeMonthlySummary`, `TransactionAuditTest` A01–A10
 
 ## Credit card dues
 - A card due the user enters (Add card, "Amount due · tap to update") also sets the card's liability balance via an ADJUSTMENT (never spending), so Liabilities / net worth include it and paying that bill brings the card to 0, not below. — `FinVaultRepository.setCardDue`
@@ -125,7 +130,7 @@ under the right section, with the enforcing code location. Update existing lines
 ## Forward-only intelligence
 - Build the independent finance features locally. Review imported statements against existing entries before posting, preserve original match counts, and derive credit, tax, policy, cash-flow and fund insights from dated evidence. — `reports/`, `ui/ReportsScreen.kt`, `FinanceViewModel`, `data/local/FinVaultDatabase.kt` (11→12)
 - FinVault / OwnWealth v3 should feel like magic through accurate, proactive connections across enabled sources. Show the figures behind each finding, flag balance discrepancies, compare like periods and label estimates. — `ui/MoneyInsights.kt`, `ui/InsightDeck.kt`, `ui/InsightsScreen.kt`, `finance/LoanMath.kt`
-- Net worth subtracts outstanding loans and current card dues. Compare locally observed days only, using the same investment valuation basis. — `data/local/WealthSnapshot.kt`, `FinanceViewModel.wealthChange`, `ui/HomeScreen.kt`, `ui/MoneyInsights.kt`
+- Net worth subtracts outstanding loans and current card dues. Compare locally observed days only, using the same investment valuation basis. The Home card and insight copy never show a negative net worth; the figure stops at ₹0. — `data/local/WealthSnapshot.kt`, `FinanceViewModel.wealthChange`, `ui/HomeScreen.kt` (`NetWorthCard`), `ui/MoneyInsights.kt`
 - Tracking starts at activation (first launch, or the first recorded entry if earlier, e.g. a restored backup); no history import is needed. — `finance/Activation.kt`, `MonthlyFinanceViewModel.activatedAt`
 - Baselines use only full calendar months tracked after activation: the 6-month "Avg" needs ≥1 full month, else "Not enough data yet"; "% vs last month" needs last month fully tracked, else "Comparison from <Mon>". Months before activation show no bar; card shows "Tracking since <date>". — `ui/InsightsScreen.kt` (`SummaryCard`, `TrendCard`)
 - Entries dated before activation update balances and Activity but never baselines. — same

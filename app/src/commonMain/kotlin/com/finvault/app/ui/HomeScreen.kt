@@ -199,7 +199,7 @@ private fun NetWorthCard(balances: List<AccountBalance>, holdingsValueMinor: Lon
     val investments = snapshot.investments
     val bankAndCash = snapshot.cash
     val cardDues = snapshot.cards
-    val netWorth = snapshot.netWorth
+    val netWorth = snapshot.netWorth.coerceAtLeast(0L)
     val needsBalances = balances.any {
         (it.accountType == "ASSET" && it.balanceMinor < 0) || (it.accountType == "LIABILITY" && it.balanceMinor < 0)
     }

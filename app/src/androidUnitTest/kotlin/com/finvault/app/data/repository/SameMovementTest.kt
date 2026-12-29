@@ -52,4 +52,19 @@ class SameMovementTest {
 
     @Test fun genericBankVsCard_isNotDuplicate() =
         assertFalse(SameMovement.matches(sms("EXPENSE", from = "card_hdfc_4321"), email("EXPENSE", from = FinVaultRepository.BANK)))
+
+    @Test fun sameFullReferenceFourDaysLater_isDuplicate() =
+        assertTrue(SameMovement.matches(
+            sms("EXPENSE", from = hdfc, ref = "544462711967"),
+            email("EXPENSE", from = hdfc, at = t0 + 4 * 24 * 60 * min, ref = "544462711967")
+        ))
+
+    @Test fun differentFullReferences_areNotDuplicate() =
+        assertFalse(SameMovement.matches(
+            sms("EXPENSE", from = hdfc, ref = "544462711967"),
+            email("EXPENSE", from = hdfc, at = t0 + 5 * min, ref = "765432109876")
+        ))
+
+    @Test fun sharedTenDigitSuffixOnFullIds_isNotAMatch() =
+        assertFalse(SameMovement.referencesMatch("432112345678", "992112345678") == true)
 }

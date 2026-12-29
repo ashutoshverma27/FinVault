@@ -69,13 +69,15 @@ object SmsIngestion {
         val dao = database.smsObservationDao()
         val normalized = normalizeBody(plainBody)
 
+        val email = observation.sender.startsWith("EMAIL:")
         val duplicate = dao.findNearby(
             fromMillis = observation.receivedAt - DUPLICATE_WINDOW_MILLIS,
             toMillis = observation.receivedAt + DUPLICATE_WINDOW_MILLIS,
             amountMinor = observation.suggestedAmountMinor
         ).any { existing ->
             existing.id == observation.id ||
-                    normalizeBody(SmsBodyCrypto.decrypt(existing.body)) == normalized
+                    (existing.sender.startsWith("EMAIL:") == email &&
+                            normalizeBody(SmsBodyCrypto.decrypt(existing.body)) == normalized)
         }
 
         !duplicate && dao.insert(observation) != -1L

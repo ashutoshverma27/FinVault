@@ -65,4 +65,15 @@ class EmailTextTest {
         assertEquals(76_200L, bill.minDueMinor)
         assertEquals(kotlinx.datetime.LocalDate(2026, 12, 8), bill.dueDate)
     }
+
+    @Test
+    fun splitReferenceRow_isKeptAndParsed() {
+        val text = EmailText.clean(
+            "Account alert",
+            "INR 499 debited from your account XX1234\nMerchant: Zomato\nMode: UPI\nReference number:\n432112345678"
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals("432112345678", parsed!!.referenceId)
+    }
 }
