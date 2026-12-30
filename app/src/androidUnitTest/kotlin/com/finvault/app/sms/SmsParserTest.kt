@@ -673,6 +673,22 @@ class SmsParserTest {
     }
 
     @Test
+    fun bankUpiFundTransferEmail_isTrackedAsExpense() {
+        val sms = parsed(
+            "Dear ASHUTOSH VERMA, Greetings! Your fund transfer request through UPI has been processed successfully. " +
+                    "Transaction Details 1. Payee Name : Tapri Ch 2. Amount : Rs. 15.00 3. Channel : UPI " +
+                    "4. Transaction ID/RRN : 678241399378 5. Transaction Status : Success " +
+                    "6. Transaction Date and Time : 29-12-2026 20:31:55 7. Debit Account Number : *5589"
+        )
+        assertEquals(1_500L, sms.amountMinor)
+        assertEquals("EXPENSE", sms.suggestedType)
+        assertEquals("678241399378", sms.referenceId)
+        assertEquals("5589", sms.accountHint)
+        assertEquals("Tapri Ch", sms.merchant)
+        assertTrue(sms.confidence >= 70)
+    }
+
+    @Test
     fun duePendingFailedSmallSpends_areRejected() {
         assertNull(SmsParser.parse("UPI payment of Rs 20 from A/c XX1234 is pending. UPI Ref 412345678901"))
         assertNull(SmsParser.parse("Rs 20 will be debited from A/c XX1234 towards chai. Maintain sufficient balance."))

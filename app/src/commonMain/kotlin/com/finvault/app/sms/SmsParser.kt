@@ -98,7 +98,7 @@ object SmsParser {
     private val mealWalletPattern = Regex("""(?i)\b(pluxee|sodexo|meal wallet)\b""")
 
     private val maskedAccountPattern = Regex(
-        """(?i)(?:a/?c|acct?|account|card|ending)\s*(?:no\.?\s*)?(?:[x*.]+\s*)?(\d{3,6})\b|[x*]{2,}(\d{3,6})\b"""
+        """(?i)(?:a/?c|acct?|account|card|ending)(?:\s*(?:no\.?|number))?\s*[:\-]?\s*(?:[x*.]+\s*)?(\d{3,6})\b|[x*]{1,}(\d{3,6})\b"""
     )
 
     /** Just before a masked number: it's the user's own ("your a/c XX12"). */
@@ -218,7 +218,7 @@ object SmsParser {
 
     /** Masked numbers only (XX1234, *1234), so reference / phone numbers are not mistaken for accounts. */
     private val counterpartyAccountPattern = Regex(
-        """(?i)(?:a/?c|acct?|account|card)\s*(?:no\.?\s*)?[x*.]+\s*(\d{3,6})\b|[x*]{2,}(\d{3,6})\b"""
+        """(?i)(?:a/?c|acct?|account|card)(?:\s*(?:no\.?|number))?\s*[:\-]?\s*[x*.]+\s*(\d{3,6})\b|[x*]{1,}(\d{3,6})\b"""
     )
 
     private val referencePatterns = listOf(
@@ -273,6 +273,8 @@ object SmsParser {
     )
 
     private val merchantPatterns = listOf(
+        // Bank fund-transfer email: "Payee Name : Tapri Ch" or a table cell pair.
+        Regex("""(?i)\bpayee(?:\s*name)?\s*[:\-]?\s+([A-Za-z0-9@&'._\- ]{2,40}?)(?=\s+\d{1,2}\.|\s+(?:amount|channel|transaction|debit)\b|\s*[.,;]|$)"""),
         // Axis / Kotak style: "UPI/P2M/432112345678/ZOMATO LTD/..."
         Regex("""(?i)\bUPI/(?:P2[AM]|DR|CR)/\d{6,}/([A-Za-z0-9&'._\- ]{2,40}?)(?=/|\s+not you|\s*[.,;]|\s+\d|$)"""),
         // ICICI style: "Acct XX123 debited for Rs 250.00 on 12-Nov-26; UBER INDIA credited."

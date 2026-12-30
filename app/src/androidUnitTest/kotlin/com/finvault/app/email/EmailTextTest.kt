@@ -257,4 +257,63 @@ class EmailTextTest {
         assertEquals("TRANSFER", parsed.suggestedType)
         assertEquals("E1B0936EDC244A8FBE75E90F37FB8CC0", parsed.referenceId)
     }
+
+    @Test
+    fun bankUpiProcessedEmail_parsesAsExpense() {
+        val body = """
+            Dear ASHUTOSH VERMA,
+
+            Greetings!
+
+            Your fund transfer request through UPI has been processed successfully.
+
+            Transaction Details
+            1. Payee Name : Tapri Ch
+            2. Amount : Rs. 15.00
+            3. Channel : UPI
+            4. Transaction ID/RRN : 678241399378
+            5. Transaction Status : Success
+            6. Transaction Date and Time : 29-12-2026 20:31:55
+            7. Debit Account Number : *5589
+        """.trimIndent()
+        val text = EmailText.clean("Transaction Alert", body)
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(1_500L, parsed!!.amountMinor)
+        assertEquals("EXPENSE", parsed.suggestedType)
+        assertEquals("678241399378", parsed.referenceId)
+        assertEquals("5589", parsed.accountHint)
+        assertEquals("Tapri Ch", parsed.merchant)
+        org.junit.Assert.assertTrue(text, parsed.confidence >= 70)
+    }
+
+    @Test
+    fun bankUpiProcessedHtmlEmail_parsesAsExpense() {
+        val html = """
+            <html><body>
+            <p>Dear ASHUTOSH VERMA,</p>
+            <p>Greetings!</p>
+            <p>Your fund transfer request through UPI has been processed successfully.</p>
+            <p>Transaction Details</p>
+            <table>
+            <tr><td>1. Payee Name</td><td>Tapri Ch</td></tr>
+            <tr><td>2. Amount</td><td>Rs. 15.00</td></tr>
+            <tr><td>3. Channel</td><td>UPI</td></tr>
+            <tr><td>4. Transaction ID/RRN</td><td>678241399378</td></tr>
+            <tr><td>5. Transaction Status</td><td>Success</td></tr>
+            <tr><td>6. Transaction Date and Time</td><td>29-12-2026 20:31:55</td></tr>
+            <tr><td>7. Debit Account Number</td><td>*5589</td></tr>
+            </table>
+            </body></html>
+        """.trimIndent()
+        val text = EmailText.clean("Transaction Alert", EmailText.htmlToText(html))
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(1_500L, parsed!!.amountMinor)
+        assertEquals("EXPENSE", parsed.suggestedType)
+        assertEquals("678241399378", parsed.referenceId)
+        assertEquals("5589", parsed.accountHint)
+        assertEquals("Tapri Ch", parsed.merchant)
+        org.junit.Assert.assertTrue(text, parsed.confidence >= 70)
+    }
 }

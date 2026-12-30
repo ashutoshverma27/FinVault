@@ -445,7 +445,7 @@ class SmsImportWorker(
         private const val KEY_WATERMARK_ID = "watermark_id"
         private const val KEY_SCAN_VERSION = "scan_version"
 
-        private const val CURRENT_SCAN_VERSION = 11
+        private const val CURRENT_SCAN_VERSION = 12
 
         private const val PAGE_SIZE = 100
         private const val MAX_PAGES_PER_WORKER = 10

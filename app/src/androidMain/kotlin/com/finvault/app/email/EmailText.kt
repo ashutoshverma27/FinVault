@@ -20,8 +20,14 @@ object EmailText {
 
     private val numericEntity = Regex("""&#(x?)([0-9a-fA-F]+);""")
     private val moneyOrVerb = Regex(
-        """(?i)(₹|\bINR\b|\bRs\.?\s*\d|debited|credited|spent|refund|reversed|withdrawn|received|sent|paid)"""
+        """(?i)(₹|\bINR\b|\bRs\.?\s*\d|debited|credited|spent|refund|reversed|withdrawn|received|sent|paid|processed)"""
     )
+
+    /** Numbered bank-email rows such as "2. Amount : Rs. 15.00" or a table label "Payee Name". */
+    private val paymentFact = Regex(
+        """(?i)(processed|payee(?:\s*name)?|beneficiary|channel|debit\s+account|account\s+(?:number|no\.?)|transaction\s+status|\bupi\b)"""
+    )
+    private val numberedItem = Regex("""^\d{1,2}\.\s+\S""")
 
     /** Reference labels and the value on the next line, which banks often split across rows. */
     private val refFact = Regex(
@@ -52,12 +58,17 @@ object EmailText {
         val sentences = body
             .replace('\u00A0', ' ')
             .split('\n', '\r', '|')
-            .flatMap { it.replace(Regex("""\s+"""), " ").split(Regex("""(?<=[.!?;])\s+(?=[A-Za-z₹])""")) }
+            .flatMap { line ->
+                val normalized = line.replace(Regex("""\s+"""), " ").trim()
+                // "1. Payee Name" is a list row, not the end of a sentence.
+                if (numberedItem.containsMatchIn(normalized)) listOf(normalized)
+                else normalized.split(Regex("""(?<=[.!?;])\s+(?=[A-Za-z₹])"""))
+            }
             .map { it.trim() }
-            .filter { it.isNotEmpty() && (billFact.containsMatchIn(it) || !noise.containsMatchIn(it)) }
+            .filter { it.isNotEmpty() && (billFact.containsMatchIn(it) || paymentFact.containsMatchIn(it) || !noise.containsMatchIn(it)) }
         val hits = sentences.indices.filter {
             moneyOrVerb.containsMatchIn(sentences[it]) || billFact.containsMatchIn(sentences[it]) ||
-                    refFact.containsMatchIn(sentences[it])
+                    refFact.containsMatchIn(sentences[it]) || paymentFact.containsMatchIn(sentences[it])
         }
         val keep = if (hits.isEmpty()) sentences.indices.toMutableSet()
         else hits.flatMap { listOf(it - 1, it, it + 1) }.filter { it in sentences.indices }.toMutableSet()
