@@ -91,6 +91,26 @@ class SameMovementTest {
             SameMovement.investmentCopies(true, true, true, 10 * min, sameDay = true, aBankSender = true, bBankSender = true)
         )
 
+    @Test fun sameThirtyTwoCharGoldReference_matches() {
+        val ref = "e1b0936edc244a8fbe75e90f37fb8cc0"
+        assertTrue(SameMovement.referencesMatch(ref, ref.uppercase()) == true)
+        assertTrue(
+            SameMovement.matches(
+                sms("TRANSFER", from = "bank_kotak_8752", to = FinVaultRepository.INVESTMENTS, ref = ref, amount = 10_000),
+                sms("TRANSFER", from = "bank_kotak_8752", to = FinVaultRepository.INVESTMENTS, at = t0 + 15 * min, ref = ref, amount = 10_000)
+            )
+        )
+    }
+
+    @Test fun differentFullGoldReferences_areNotAMatch() {
+        assertFalse(
+            SameMovement.referencesMatch(
+                "e1b0936edc244a8fbe75e90f37fb8cc0",
+                "aa11bb22cc33dd44ee55ff6677889900"
+            ) == true
+        )
+    }
+
     @Test fun goldCopiesNextDay_areNotMerged() =
         assertFalse(SameMovement.investmentCopies(true, true, true, 24 * 60 * min, sameDay = false))
 

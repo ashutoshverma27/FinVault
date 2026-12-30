@@ -97,4 +97,164 @@ class EmailTextTest {
         assertEquals(5_000L, parsed!!.amountMinor)
         assertEquals("TRANSFER", parsed.suggestedType)
     }
+
+    @Test
+    fun hdfcSmallUpiEmail_parsesAsExpense() {
+        val text = EmailText.clean(
+            "UPI debit alert",
+            "Dear Customer,\nRs.20.00 has been debited from account XX4821 to VPA chaiwala@ybl on 30-12-26. " +
+                    "Your UPI transaction reference number is 621847362514.\n" +
+                    "If you did not authorize this transaction, call 18002586161.\n" +
+                    "This is a system-generated email. Please do not reply."
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(2_000L, parsed!!.amountMinor)
+        assertEquals("EXPENSE", parsed.suggestedType)
+        assertEquals("4821", parsed.accountHint)
+        assertEquals("621847362514", parsed.referenceId)
+    }
+
+    @Test
+    fun iciciSmallDebitEmail_parsesAsExpense() {
+        val text = EmailText.clean(
+            "Transaction alert",
+            "Dear Customer,\nYour ICICI Bank Account XX123 has been debited with INR 35.00 on 30-Dec-26. " +
+                    "Info: UPI/412345678901/CHAI POINT.\nNever share your OTP or PIN."
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(3_500L, parsed!!.amountMinor)
+        assertEquals("EXPENSE", parsed.suggestedType)
+        assertEquals("123", parsed.accountHint)
+    }
+
+    @Test
+    fun kotakSmallDebitEmail_parsesAsExpense() {
+        val text = EmailText.clean(
+            "Kotak Bank account debit",
+            "Dear Customer,\nRs. 15.00 is debited from your Kotak Bank Account XX8752 towards UPI transaction. " +
+                    "UPI Ref: 412345678901.\nRegards, Kotak Bank"
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(1_500L, parsed!!.amountMinor)
+        assertEquals("EXPENSE", parsed.suggestedType)
+        assertEquals("8752", parsed.accountHint)
+    }
+
+    @Test
+    fun splitThirtyTwoCharReference_isKeptAndParsed() {
+        val text = EmailText.clean(
+            "Account alert",
+            "INR 100.00 has been debited from your account XX8752 for SAFE GOLD\nReference number:\ne1b0936edc244a8fbe75e90f37fb8cc0"
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(10_000L, parsed!!.amountMinor)
+        assertEquals("TRANSFER", parsed.suggestedType)
+        assertEquals("E1B0936EDC244A8FBE75E90F37FB8CC0", parsed.referenceId)
+    }
+
+    @Test
+    fun scheduledGoldEmail_isNotATransaction() {
+        val text = EmailText.clean(
+            "UPI Autopay reminder",
+            "UPI Autopay debit of Rs.100.00 for SAFE GOLD is scheduled on 31-12-26. " +
+                    "Ref no.e1b0936edc244a8fbe75e90f37fb8cc0. Maintain balance in Kotak Bank A/c XX8752."
+        )
+        org.junit.Assert.assertNull(text, SmsParser.parse(text))
+    }
+
+    @Test
+    fun strayAmountEmail_isNotATransaction() {
+        val text = EmailText.clean(
+            "Order update",
+            "Your order is confirmed. Amount Rs 20.00. Track your package."
+        )
+        org.junit.Assert.assertNull(text, SmsParser.parse(text))
+    }
+
+    @Test
+    fun hdfcMaskedAccountWithoutLastFour_stillParsesSmallDebit() {
+        val text = EmailText.clean(
+            "UPI debit alert",
+            "Dear Customer, Rs.20.00 has been debited from account xxxx to VPA chaiwala@ybl on 30-12-26. " +
+                    "Your UPI transaction reference number is 621847362514."
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(2_000L, parsed!!.amountMinor)
+        assertEquals("EXPENSE", parsed.suggestedType)
+    }
+
+    @Test
+    fun htmlTableSmallDebitEmail_parsesAsExpense() {
+        val html = """
+            <html><body>
+            <p>Dear Customer,</p>
+            <table><tr><td>Amount</td><td>Rs. 20.00</td></tr>
+            <tr><td>Account</td><td>XX4821</td></tr>
+            <tr><td>Status</td><td>debited via UPI</td></tr>
+            <tr><td>UPI Ref</td><td>621847362514</td></tr></table>
+            <p>Never share your OTP.</p>
+            </body></html>
+        """.trimIndent()
+        val text = EmailText.clean("Account alert", EmailText.htmlToText(html))
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(2_000L, parsed!!.amountMinor)
+        assertEquals("EXPENSE", parsed.suggestedType)
+    }
+
+    @Test
+    fun sbiSmallDebitEmail_parsesAsExpense() {
+        val text = EmailText.clean(
+            "SBI debit alert",
+            "Dear Customer, Your A/C XXXXX4821 is debited by Rs.20.00 on 30Dec26 trf to CHAIWALA Ref No 621847362514. -SBI"
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(2_000L, parsed!!.amountMinor)
+        assertEquals("EXPENSE", parsed.suggestedType)
+    }
+
+    @Test
+    fun iciciOnlinePaymentEmail_parsesAsExpense() {
+        val text = EmailText.clean(
+            "Transaction alert for your ICICI Bank Internet Banking",
+            "Dear Customer,\nYou have made an online payment of INR 20.0 towards CHAI4 from your Account XX185 on Dec 30, 2026 at 09:46 hours. The Transaction ID is 330709380010.\nNever share your OTP."
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(2_000L, parsed!!.amountMinor)
+        assertEquals("EXPENSE", parsed.suggestedType)
+        assertEquals("185", parsed.accountHint)
+    }
+
+    @Test
+    fun kotakDebitCardProcessedEmail_parsesAsExpense() {
+        val text = EmailText.clean(
+            "Kotak Bank debit card alert",
+            "Dear Customer, Your transaction of Rs.20.00 on IKM using Kotak Bank Debit Card XX1234 on 30/12/2026 11:51:09 from your account XX1234 has been processed. The transaction reference No is 606206861234."
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(2_000L, parsed!!.amountMinor)
+        assertEquals("EXPENSE", parsed.suggestedType)
+    }
+
+    @Test
+    fun completedKotakGoldEmail_isInvestment() {
+        val text = EmailText.clean(
+            "Kotak Bank debit",
+            "Your Kotak Bank account has been successfully debited with Rs. 100.00 on 30-12-26 " +
+                    "for UPI Autopay towards SAFE GOLD. Ref: UM no. e1b0936edc244a8fbe75e90f37fb8cc0. Regards, Kotak Bank."
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(10_000L, parsed!!.amountMinor)
+        assertEquals("TRANSFER", parsed.suggestedType)
+        assertEquals("E1B0936EDC244A8FBE75E90F37FB8CC0", parsed.referenceId)
+    }
 }

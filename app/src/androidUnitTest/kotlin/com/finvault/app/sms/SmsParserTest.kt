@@ -609,4 +609,74 @@ class SmsParserTest {
     fun upcomingLoanDebit_isRejected() {
         assertNull(SmsParser.parse("Upcoming debit: INR 5000 from A/c XX1234 for loan EMI"))
     }
+
+    @Test
+    fun kotakSafeGoldScheduledNotice_isNotATransaction() {
+        val scheduled =
+            "UPI Autopay debit of Rs.100.00 for SAFE GOLD is scheduled on 31-12-26. " +
+                    "Ref no.e1b0936edc244a8fbe75e90f37fb8cc0. Maintain balance in Kotak Bank A/c XX8752."
+        assertNull(SmsParser.parse(scheduled))
+        assertEquals("E1B0936EDC244A8FBE75E90F37FB8CC0", SmsParser.extractReference(scheduled))
+    }
+
+    @Test
+    fun kotakSafeGoldCompletedDebit_isInvestmentOnce() {
+        val completed =
+            "Your Kotak Bank account has been successfully debited with Rs. 100.00 on 30-12-26 " +
+                    "for UPI Autopay towards SAFE GOLD. Ref: UM no. e1b0936edc244a8fbe75e90f37fb8cc0. " +
+                    "Regards, Kotak Bank."
+        val sms = parsed(completed)
+        assertEquals(10_000L, sms.amountMinor)
+        assertEquals("TRANSFER", sms.suggestedType)
+        assertEquals(FinVaultRepository.INVESTMENTS, sms.suggestedDestinationId)
+        assertEquals("E1B0936EDC244A8FBE75E90F37FB8CC0", sms.referenceId)
+        assertEquals("E1B0936EDC244A8FBE75E90F37FB8CC0", SmsParser.extractReference(completed))
+    }
+
+    @Test
+    fun kotakAccountHint_isReadFromMaskedAccount() {
+        val sms = parsed(
+            "Your Kotak Bank account has been successfully debited with Rs. 100.00 on 30-12-26 " +
+                    "for UPI Autopay towards SAFE GOLD. Ref: UM no. e1b0936edc244a8fbe75e90f37fb8cc0. " +
+                    "Maintain balance in Kotak Bank A/c XX8752."
+        )
+        assertEquals("8752", sms.accountHint)
+        assertEquals("TRANSFER", sms.suggestedType)
+        assertEquals(FinVaultRepository.INVESTMENTS, sms.suggestedDestinationId)
+    }
+
+    @Test
+    fun maintainBalancePreDebitNotice_isRejected() {
+        assertNull(
+            SmsParser.parse(
+                "UPI Autopay debit of Rs.100.00 for SAFE GOLD on 31-12-26. " +
+                        "Ref no.e1b0936edc244a8fbe75e90f37fb8cc0. Maintain balance in Kotak Bank A/c XX8752."
+            )
+        )
+    }
+
+    @Test
+    fun smallUpiSpendSms_isTracked() {
+        val hdfc = parsed(
+            "Rs.20.00 debited from a/c **4821 on 30-12-26 to VPA chaiwala@ybl (UPI Ref No 621847362514)."
+        )
+        assertEquals(2_000L, hdfc.amountMinor)
+        assertEquals("EXPENSE", hdfc.suggestedType)
+
+        val icici = parsed("ICICI Bank Acct XX123 debited for Rs 35.00 on 30-Dec-26; CHAI POINT credited. UPI:412345678901.")
+        assertEquals(3_500L, icici.amountMinor)
+        assertEquals("EXPENSE", icici.suggestedType)
+
+        val sbi = parsed("Dear UPI user A/C X1234 debited by 15.0 on date 30Dec26 trf to CHAIWALA Refno 412345678901. -SBI")
+        assertEquals(1_500L, sbi.amountMinor)
+        assertEquals("EXPENSE", sbi.suggestedType)
+    }
+
+    @Test
+    fun duePendingFailedSmallSpends_areRejected() {
+        assertNull(SmsParser.parse("UPI payment of Rs 20 from A/c XX1234 is pending. UPI Ref 412345678901"))
+        assertNull(SmsParser.parse("Rs 20 will be debited from A/c XX1234 towards chai. Maintain sufficient balance."))
+        assertNull(SmsParser.parse("UPI txn of Rs 20 from A/c XX1234 failed. UPI Ref 412345678901"))
+        assertNull(SmsParser.parse("Your order total is Rs 20. Transaction ID 412345678901."))
+    }
 }

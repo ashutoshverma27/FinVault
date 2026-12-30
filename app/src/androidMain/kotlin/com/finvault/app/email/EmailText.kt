@@ -25,9 +25,9 @@ object EmailText {
 
     /** Reference labels and the value on the next line, which banks often split across rows. */
     private val refFact = Regex(
-        """(?i)(reference(?:\s*(?:number|no\.?|id))?|ref(?:erence)?\s*(?:no|number|id)|rrn|utr|upi\s*(?:ref|transaction)|txn\s*id|transaction\s*id)"""
+        """(?i)(reference(?:\s*(?:number|no\.?|id))?|ref(?:erence)?\s*(?:no|number|id)|rrn|utr|upi\s*(?:ref|transaction)|txn\s*id|transaction\s*id|um\s*(?:no\.?|number))"""
     )
-    private val refValue = Regex("""^[A-Z0-9]{6,24}$""", RegexOption.IGNORE_CASE)
+    private val refValue = Regex("""^[A-Z0-9]{6,40}$""", RegexOption.IGNORE_CASE)
 
     private val blockTag = Regex("""(?i)<\s*(br|/p|/div|/tr|/li|/td|/h[1-6]|/table)\b[^>]*>""")
 

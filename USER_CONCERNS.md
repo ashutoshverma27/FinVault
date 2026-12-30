@@ -7,16 +7,18 @@ ledger must keep all of these true.
 under the right section, with the enforcing code location. Update existing lines; don't duplicate.
 
 ## Counting each payment once
-- Same UPI ref / RRN / UTR / transaction ID + same amount = **one transaction**, whatever the
-  type each alert was classified as (expense vs transfer, etc.). An exact full reference still
+- Same UPI ref / RRN / UTR / UM no. / transaction ID + same amount = **one transaction**, whatever the
+  type each alert was classified as (expense vs transfer, etc.). Full Kotak 32-character UPI/UM refs
+  must extract from SMS and email (`Ref no.`, `Ref: UM no.`). An exact full reference still
   matches if the email is up to 14 days late; a truncated last-10 match stays within 3 days.
-  Two full 12-digit IDs must match exactly. — `FinVaultRepository.sameReferenceAs`, `SameMovement.referencesMatch`
+  Two full 12-digit IDs must match exactly. — `FinVaultRepository.sameReferenceAs`, `SameMovement.referencesMatch`,
+  `SmsParser.extractReference`, `EmailText.refValue`
 - Bank sends both **SMS and email** for one payment → **one transaction**. Emails can lag
   hours or days; a matching reference is enough even if one side doesn't name the account.
   Retain both observations linked to one balanced posting, with the strongest bank account evidence.
   Identical SMS and email text are kept as two observations. Reference rows split across email
-  lines, and labels like "UPI Transaction ID", must still yield the reference. A later bank alert
-  absorbs an earlier pending copy of the same reference.
+  lines, labels like "UPI Transaction ID", and 32-character UPI/UM refs on their own line, must
+  still yield the reference. A later bank alert absorbs an earlier pending copy of the same reference.
   — `SameMovement.matches`, `removeEmailDuplicates`, `EmailText.clean`, `SmsParser.extractReference`,
   `SmsIngestion.insertIfNew`, `FinVaultRepository.mergePendingSamePayment`, `TransactionAuditTest` B01–B19
 - Payment-app / low-confidence alerts that repeat a recorded payment's reference, or that match a nearby bank debit of the same amount, are merged, not left in review (where they'd be added twice). Two bank alerts with different full references stay two payments.
@@ -32,9 +34,9 @@ under the right section, with the enforcing code location. Update existing lines
 - Transfers between own accounts (same ref on debit + credit, own name as payee) are
   TRANSFERs — neither spending nor income.
 - Refunds / reversals reduce spending in the original category; not income.
-- Count completed UPI and card purchases once in monthly spending. Daily UPI/DR and UPI/CR alerts count even without a verb. A normal UPI spend such as chai must be tracked even when the alert says "UPI payment … successful" next to the account or UPI ref. Payment-app alerts (PhonePe / GPay / Paytm) that name the amount are added, then merged with the bank debit. Pluxee meal-wallet spends are expenses from the Pluxee wallet, not credit-card spends. Daily spends stay tracked even when the same SMS also prints the next SIP / EMI due date. Exclude pending/failed alerts, ATM cash movements and verified own transfers. — `SmsParser.parse` / `isIncompleteAlert`, `FinVaultRepository.autoPostSms`, `MonthlyOverviewDao.observeMonthlySummary`, `TransactionAuditTest` A01–A10
-- One gold investment is one ledger row, counted as Invested. Bank debit, PhonePe / gold-app SMS and email merge even when they quote different IDs, including copies that arrive later the same day. Two real daily gold debits on different days, or with different balances, stay two. Grams credited to a gold locker are not income. — `SmsParser.investmentPattern` / `isGoldInvestment`, `SameMovement.companionAlerts` / `investmentCopies`, `FinVaultRepository.companionPaymentAs` / `promoteToInvestmentIfNeeded`
-- Due / pending SMS or email is not a transaction: gold SIP due, mandate due, "will/shall be deducted", "to be deducted", "upcoming debit", card / loan / gold due reminders. A completed debit is kept even if it also names the next due date. — `SmsParser.parse` / `isIncompleteAlert`
+- Count completed UPI and card purchases once in monthly spending. Daily UPI/DR and UPI/CR alerts count even without a verb. A normal UPI spend such as chai must be tracked even when the alert says "UPI payment … successful" next to the account or UPI ref. Banks now email small UPI/card debits (often ₹500 or less) instead of SMS: "has been debited", "online payment of INR … from Account XX", and "transaction of Rs … has been processed" must parse and post. Payment-app alerts (PhonePe / GPay / Paytm) that name the amount are added, then merged with the bank debit. Pluxee meal-wallet spends are expenses from the Pluxee wallet, not credit-card spends. Daily spends stay tracked even when the same SMS also prints the next SIP / EMI due date. Exclude pending/failed alerts, ATM cash movements and verified own transfers. — `SmsParser.parse` / `isIncompleteAlert` / `completedPaymentPattern` / `amountLooksLikeThisPayment`, `EmailText.clean`, `GmailSync.process`, `SmsIngestion.storeIncoming`, `FinVaultRepository.autoPostSms`, `MonthlyOverviewDao.observeMonthlySummary`, `TransactionAuditTest` A01–A10
+- One gold investment is one ledger row, counted as Invested. Bank debit, PhonePe / gold-app SMS and email merge even when they quote different IDs, including copies that arrive later the same day. Two Kotak gold alerts with the same 32-character UPI/UM ref and amount are one payment. Two real daily gold debits on different days, with different balances, or with different full references stay two. Grams credited to a gold locker are not income. — `SmsParser.investmentPattern` / `isGoldInvestment` / `extractReference`, `SameMovement.companionAlerts` / `investmentCopies` / `referencesMatch`, `FinVaultRepository.sameReferenceAs` / `companionPaymentAs` / `promoteToInvestmentIfNeeded`
+- Due / pending SMS or email is not a transaction: gold SIP due, mandate due, UPI Autopay "is scheduled", "will/shall be deducted", "to be deducted", "upcoming debit", "maintain balance" pre-debit notices, card / loan / gold due reminders. A completed debit is kept even if it also names the next due date. A mapping-version bump remaps auto-posted history and drops scheduled notices that were posted earlier; user-confirmed POSTED rows stay. — `SmsParser.parse` / `isIncompleteAlert`, `FinVaultRepository.remapAutoPostedSms`, `SmsRules.reclassifyPending`
 
 ## Credit card dues
 - A card due the user enters (Add card, "Amount due · tap to update") also sets the card's liability balance via an ADJUSTMENT (never spending), so Liabilities / net worth include it and paying that bill brings the card to 0, not below. — `FinVaultRepository.setCardDue`

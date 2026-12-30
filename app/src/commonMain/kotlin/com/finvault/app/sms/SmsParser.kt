@@ -80,7 +80,9 @@ object SmsParser {
 
     /** "UPI payment of Rs 20 is successful" — completed, even without debited/paid. */
     private val completedPaymentPattern = Regex(
-        """(?i)\bupi\s+payment\b.{0,48}\b(?:successful|successfully|completed|done)\b"""
+        """(?i)\b(?:upi|online)\s+payment\b.{0,48}\b(?:successful|successfully|completed|done)\b""" +
+                """|\b(?:made|done)\s+(?:an?\s+)?(?:upi|online)\s+payment\s+of\b""" +
+                """|\b(?:upi|online)\s+payment\s+of\b"""
     )
 
     /** Daily gold SIP / locker credit that often names neither a bank verb nor UPI. */
@@ -131,7 +133,7 @@ object SmsParser {
 
     // Payment requests, reminders and scheduled debits are not completed transactions.
     private val requestOrFuturePattern = Regex(
-        """(?i)(has requested|requested money|collect request|request(?:ed)? (?:of|for) (?:rs|inr|₹)|(?:will|shall|would|may)\s+be\s+(?:debited|charged|deducted|auto[\s-]?debited)|(?:to be|going to be)\s+(?:debited|charged|deducted)|is due|due (?:on|by|today|tomorrow|in \d+)|due date|payment due|amount due|(?:sip|emi|mandate|installment|instalment|loan|gold) due|bill (?:is )?generated|statement (?:is )?generated|please pay|pay now|kindly pay|to be debited|scheduled for|is scheduled|debit scheduled|reminder|overdue|last date|recharge (?:now|today|immediately)|(?:plan|pack|validity|subscription) (?:will )?(?:expire|expires|expiring|expired|ends|ending)|expir(?:es|ing) (?:on|today|tomorrow|in)|pending (?:bill|payment|amount)|upcoming (?:bill|payment|debit|sip)|(?:is|are|still|currently) pending|status:\s*pending|in process|pre-?debit|please (?:ensure|maintain) sufficient balance)"""
+        """(?i)(has requested|requested money|collect request|request(?:ed)? (?:of|for) (?:rs|inr|₹)|(?:will|shall|would|may)\s+be\s+(?:debited|charged|deducted|auto[\s-]?debited)|(?:to be|going to be)\s+(?:debited|charged|deducted)|is due|due (?:on|by|today|tomorrow|in \d+)|due date|payment due|amount due|(?:sip|emi|mandate|installment|instalment|loan|gold) due|bill (?:is )?generated|statement (?:is )?generated|please pay|pay now|kindly pay|to be debited|scheduled for|is scheduled|debit scheduled|reminder|overdue|last date|recharge (?:now|today|immediately)|(?:plan|pack|validity|subscription) (?:will )?(?:expire|expires|expiring|expired|ends|ending)|expir(?:es|ing) (?:on|today|tomorrow|in)|pending (?:bill|payment|amount)|upcoming (?:bill|payment|debit|sip)|(?:is|are|still|currently) pending|status:\s*pending|in process|pre-?debit|please (?:ensure|maintain) sufficient balance|maintain balance)"""
     )
 
     /** Future / pending / request wording: never a completed payment, even if "debited" appears. */
@@ -221,12 +223,13 @@ object SmsParser {
 
     private val referencePatterns = listOf(
         Regex("""(?i)\bUPI/(?:P2[AM]|DR|CR|MOB)/(\d{9,18})"""),
-        Regex("""(?i)\b(?:UPI\s*)?(?:Transaction|Txn)\s*ID\s*[:#-]?\s*([A-Z0-9]{6,24})\b"""),
-        Regex("""(?i)\bReference\s*(?:number|no\.?|id)?\s*[:#-]?\s*([A-Z0-9]{6,24})\b"""),
+        Regex("""(?i)\b(?:UPI\s*)?(?:Transaction|Txn)\s*ID\s*[:#-]?\s*([A-Z0-9]{6,40})\b"""),
+        Regex("""(?i)\bReference\s*(?:number|no\.?|id)?\s*[:#-]?\s*([A-Z0-9]{6,40})\b"""),
         Regex(
             """(?i)\b(?:upi\s*ref(?:erence)?|imps\s*ref|neft\s*ref|ref(?:erence)?|utr|rrn|upi|imps|neft|txn|transaction)""" +
-                    """\s*(?:no|num|number|id)?\.?\s*[:#-]?\s*(?:is\s*)?([A-Z0-9]{6,24})\b"""
-        )
+                    """\s*(?:no|num|number|id)?\.?\s*[:#-]?\s*(?:um\s*(?:no\.?|number)?\s*)?(?:is\s*)?([A-Z0-9]{6,40})\b"""
+        ),
+        Regex("""(?i)\bum\s*(?:no\.?|number)\s*[:#-]?\s*([A-Z0-9]{6,40})\b""")
     )
 
     private val salaryPattern = Regex("""(?i)\b(salary|sal cr|payroll)\b""")
@@ -643,7 +646,7 @@ object SmsParser {
             .toList()
         if (amounts.size >= 3) return false
         val movement = Regex(
-            """(?i)\b(debited|credited|withdrawn|deposited|spent|paid|purchased?|transferred|received|sent|deducted|charged|refunded|reversed|upi)\b"""
+            """(?i)\b(debited|credited|withdrawn|deposited|spent|paid|purchased?|transferred|received|sent|deducted|charged|refunded|reversed|processed|payment|transaction|upi)\b"""
         )
         for (match in currencyAmountPattern.findAll(message)) {
             if (toMinor(match.groupValues[1]) != amountMinor) continue
