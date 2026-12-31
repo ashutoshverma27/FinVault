@@ -350,8 +350,62 @@ class SmsParserTest {
         val me = "Ashutosh Verma"
         listOf("ASHUTOSH VERMA", "Mr ASHUTOSH VERMA", "ASHUTOSH V", "ASHUTOSH VERM", "VERMA ASHUTOSH", "ashutoshverma@okhdfc")
             .forEach { assertTrue(it, MerchantKey.isOwnerName(it, me)) }
-        listOf("ASHUTOSH KUMAR", "RAHUL VERMA", "ASHU", "Zomato")
+        listOf("ASHUTOSH KUMAR", "RAHUL VERMA", "ASHUTOSH", "ASHU", "Zomato")
             .forEach { assertFalse(it, MerchantKey.isOwnerName(it, me)) }
+    }
+
+    @Test
+    fun beneficiaryAndStatusWords_extractOwnName() {
+        val me = "Ashutosh Verma"
+        listOf(
+            "Rs.500.00 debited from A/c XX1234 on 12-11-26 to beneficiary ASHUTOSH VERMA. UPI Ref 432112345678",
+            "IMPS of Rs 500.00 debited from A/c XX1234. Beneficiary Name: ASHUTOSH VERMA. Ref 432112345678",
+            "Paid Rs.500.00 from A/c XX1234 to ASHUTOSH VERMA successfully. UPI Ref 432112345678",
+            "Rs.500.00 credited to A/c XX1234 from ASHUTOSH VERMA successfully. UPI Ref 432112345678"
+        ).forEach { body ->
+            val sms = parsed(body)
+            val merchant = sms.merchant
+            assertTrue(body, MerchantKey.isOwnerName(merchant, me))
+            assertFalse(body, merchant!!.contains("successfully", ignoreCase = true))
+            assertFalse(body, merchant.contains("beneficiary", ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun greetingIsNotThePayee_andTapriChStaysExpense() {
+        val greetingOnly = parsed(
+            "Dear ASHUTOSH VERMA, Rs.500.00 debited from A/c XX1234 on 12-11-26. UPI Ref 432112345678"
+        )
+        assertEquals("EXPENSE", greetingOnly.suggestedType)
+        assertFalse(MerchantKey.isOwnerName(greetingOnly.merchant, "Ashutosh Verma"))
+
+        val tapri = parsed(
+            "Dear ASHUTOSH VERMA, Greetings! Your fund transfer request through UPI has been processed successfully. " +
+                    "Transaction Details 1. Payee Name : Tapri Ch 2. Amount : Rs. 15.00 3. Channel : UPI " +
+                    "4. Transaction ID/RRN : 678241399378 5. Transaction Status : Success " +
+                    "6. Transaction Date and Time : 29-12-2026 20:31:55 7. Debit Account Number : *5589"
+        )
+        assertEquals("EXPENSE", tapri.suggestedType)
+        assertEquals("Tapri Ch", tapri.merchant)
+        assertFalse(MerchantKey.isOwnerName(tapri.merchant, "Ashutosh Verma"))
+    }
+
+    @Test
+    fun completedDebit_survivesReminderOtpAndFeeFooters() {
+        val reminder = parsed(
+            "Rs.20.00 debited from A/c XX4821 to VPA chaiwala@ybl on 30-12-26. UPI Ref 621847362514. This is a reminder of your recent transaction."
+        )
+        assertEquals(2_000L, reminder.amountMinor)
+        val otp = parsed(
+            "Rs.20.00 debited from A/c XX4821 to VPA chaiwala@ybl on 30-12-26. UPI Ref 621847362514. OTP is not required for this payment."
+        )
+        assertEquals(2_000L, otp.amountMinor)
+        val fee = parsed(
+            "Rs.100.00 debited from A/c XX4821 towards UPI. Fee Rs.2.00 GST Rs.0.36. UPI Ref 621847362514."
+        )
+        assertEquals(10_000L, fee.amountMinor)
+        assertNull(SmsParser.parse("Your OTP is 123456 for a payment of Rs 20.00"))
+        assertNull(SmsParser.parse("UPI Autopay debit of Rs.100.00 for SAFE GOLD is scheduled on 31-12-26. Maintain balance in A/c XX8752."))
     }
 
     @Test

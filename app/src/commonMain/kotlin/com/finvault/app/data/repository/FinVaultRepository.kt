@@ -938,7 +938,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
     private suspend fun mergeWithPartner(
         posting: SmsPosting,
         found: Partner,
-        smsId: String
+        smsId: String,
+        smsStatus: String = "AUTO_POSTED"
     ) {
         val partner = found.transaction
         val command = posting.command
@@ -983,7 +984,7 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                 occurredAt = minOf(command.occurredAt, partner.occurredAt)
             ),
             smsId,
-            "AUTO_POSTED"
+            smsStatus
         )
     }
 
@@ -1730,7 +1731,41 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         command: TransactionCommand,
         smsObservationId: String
     ) {
-        recordInternal(command, smsObservationId, "POSTED")
+        val item = database.smsObservationDao().getById(smsObservationId)
+        if (item == null) {
+            recordInternal(command, smsObservationId, "POSTED")
+            return
+        }
+        val plain = com.finvault.app.platform.Platform.hooks.decryptSms(item.body)
+        val mapped = SmsTransactionMapper.posting(item, plain)
+        val ownAccount = when (command.type) {
+            TransactionCommand.Type.INCOME -> command.toAccountId
+            else -> command.fromAccountId
+        } ?: mapped?.ownAccountId ?: BANK
+        val posting = (mapped ?: SmsPosting(
+            command = command,
+            accounts = emptyList(),
+            ownAccountId = ownAccount
+        )).copy(
+            command = command,
+            ownAccountId = ownAccount,
+            merchantKey = mapped?.merchantKey ?: MerchantKey.fromTitle(command.title)
+        )
+
+        database.withTransaction {
+            val partner = findPartner(posting)
+            val ownerTransfer = if (partner == null) ownerTransfer(posting) else null
+            when {
+                partner != null -> mergeWithPartner(posting, partner, smsObservationId, "POSTED")
+                ownerTransfer != null ->
+                    if (completeWaitingTransfer(ownerTransfer, posting)) {
+                        database.smsObservationDao().updateStatus(smsObservationId, "MERGED")
+                    } else {
+                        recordInternal(ownerTransfer, smsObservationId, "POSTED")
+                    }
+                else -> recordInternal(command, smsObservationId, "POSTED")
+            }
+        }
     }
 
     suspend fun markSmsIgnored(id: String) {

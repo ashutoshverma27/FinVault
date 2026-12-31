@@ -54,7 +54,7 @@ object GmailSync {
 
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_SYNC_VERSION = "sync_version"
-    private const val SYNC_VERSION = 17
+    private const val SYNC_VERSION = 18
     private const val KEY_LAST_SCANNED = "last_scanned"
     private const val KEY_LAST_DETECTED = "last_detected"
     private const val KEY_TOTAL_SCANNED = "total_scanned"
@@ -291,7 +291,7 @@ object GmailSync {
         val plain = StringBuilder()
         val html = StringBuilder()
         collectText(payload, plain, html)
-        val body = if (plain.isNotBlank()) plain.toString() else EmailText.htmlToText(html.toString())
+        val body = EmailText.preferredBody(subject, plain.toString(), EmailText.htmlToText(html.toString()), json.optString("snippet"))
         return Mail(
             sender = EmailText.sender(from),
             text = EmailText.clean(subject, body.ifBlank { json.optString("snippet") }),

@@ -81,6 +81,22 @@ object EmailText {
         return "$cleanSubject. $text".trim().take(1500)
     }
 
+    /**
+     * Some banks send a plain stub such as "Please view this email in HTML"
+     * and put the real debit only in the HTML part.
+     */
+    fun preferredBody(subject: String, plain: String, html: String, snippet: String): String {
+        val plainText = plain.trim()
+        val htmlText = html.trim()
+        if (plainText.isNotEmpty() && com.finvault.app.sms.SmsParser.parse(clean(subject, plainText)) != null) {
+            return plainText
+        }
+        if (htmlText.isNotEmpty() && com.finvault.app.sms.SmsParser.parse(clean(subject, htmlText)) != null) {
+            return htmlText
+        }
+        return plainText.ifBlank { htmlText.ifBlank { snippet } }
+    }
+
     /** "HDFC Bank InstaAlerts <alerts@hdfcbank.net>" -> "EMAIL:hdfcbank.net" */
     fun sender(fromHeader: String): String {
         val address = Regex("""<([^>]+)>""").find(fromHeader)?.groupValues?.get(1) ?: fromHeader

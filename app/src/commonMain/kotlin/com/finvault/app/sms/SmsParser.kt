@@ -160,8 +160,25 @@ object SmsParser {
      * Due / pending / future alerts are not transactions. A completed debit that
      * also prints the next SIP / EMI due date is still a real payment.
      */
+    private val unsettledPattern = Regex(
+        """(?i)(has requested|requested money|collect request|request(?:ed)? (?:of|for) (?:rs|inr|₹)|(?:will|shall|would|may)\s+be\s+(?:debited|charged|deducted|credited|auto[\s-]?debited)|(?:to be|going to be)\s+(?:debited|charged|deducted)|please pay|pay now|kindly pay|scheduled for|is scheduled|debit scheduled|(?:is|are|still|currently) pending|status:\s*pending|upcoming (?:bill|payment|debit|sip)|pre-?debit)"""
+    )
+
+    /** Past debit / credit, or an explicitly successful UPI payment. Bare "UPI payment of" is not enough. */
+    private fun hasSettledMovement(message: String): Boolean {
+        return upiPathPattern.containsMatchIn(message) ||
+                completedGoldPattern.containsMatchIn(message) ||
+                completedPastPattern.containsMatchIn(message) ||
+                Regex("""(?i)\b(?:upi|online)\s+payment\b.{0,48}\b(?:successful|successfully|completed|done)\b""")
+                    .containsMatchIn(message) ||
+                Regex("""(?i)\b(?:made|done)\s+(?:an?\s+)?(?:upi|online)\s+payment\s+of\b""").containsMatchIn(message)
+    }
+
     private fun isIncompleteAlert(message: String): Boolean {
-        if (incompleteAlertPattern.containsMatchIn(message)) return true
+        // Pending / scheduled / future wording stays rejected, even if it says "UPI payment of".
+        // A completed debit is kept when the only extra wording is a reminder footer or subject.
+        if (unsettledPattern.containsMatchIn(message) && !hasSettledMovement(message)) return true
+        if (incompleteAlertPattern.containsMatchIn(message) && !hasCompletedMovement(message)) return true
         return requestOrFuturePattern.containsMatchIn(message) && !hasCompletedMovement(message)
     }
 
@@ -187,8 +204,18 @@ object SmsParser {
         """(?i)\b(avl|avail|available|bal|balance|limit|lmt|outstanding)\b"""
     )
 
+    private val feeAmountPattern = Regex(
+        """(?i)\b(fee|fees|gst|cgst|sgst|igst|charge|charges|tax|surcharge)\b"""
+    )
+
+    /** Fee / GST figures printed beside the debit are not the payment amount. */
+    private fun isFeeAmount(message: String, amountStart: Int): Boolean {
+        val from = maxOf(0, amountStart - 18)
+        return feeAmountPattern.containsMatchIn(message.substring(from, amountStart))
+    }
+
     private val debitPattern = Regex(
-        """(?i)\b(debited|withdrawn|spent|paid|purchased?|sent|deducted|charged|dr|debit(?!\s*card))\b"""
+        """(?i)\b(debited|withdrawn|spent|paid|purchased?|sent|deducted|charged|processed|successful(?:ly)?|dr|debit(?!\s*card))\b"""
     )
 
     private val creditPattern = Regex(
@@ -274,15 +301,17 @@ object SmsParser {
 
     private val merchantPatterns = listOf(
         // Bank fund-transfer email: "Payee Name : Tapri Ch" or a table cell pair.
-        Regex("""(?i)\bpayee(?:\s*name)?\s*[:\-]?\s+([A-Za-z0-9@&'._\- ]{2,40}?)(?=\s+\d{1,2}\.|\s+(?:amount|channel|transaction|debit)\b|\s*[.,;]|$)"""),
+        Regex("""(?i)\bpayee(?:\s*name)?\s*[:\-]?\s+([A-Za-z0-9@&'._\- ]{2,40}?)(?=\s+\d{1,2}\.|\s+(?:amount|channel|transaction|debit)\b|\s+(?:successful(?:ly)?|completed|success)\b|\s*[.,;]|$)"""),
+        // IMPS / NEFT: "Beneficiary Name: ASHUTOSH VERMA" or "to beneficiary ASHUTOSH VERMA".
+        Regex("""(?i)\bbeneficiary(?:\s*name)?\s*[:\-]?\s+([A-Za-z0-9@&'._\- ]{2,40}?)(?=\s+\d{1,2}\.|\s+(?:amount|channel|transaction|debit|account|a/?c|ifsc)\b|\s+(?:successful(?:ly)?|completed|success)\b|\s*[.,;]|$)"""),
         // Axis / Kotak style: "UPI/P2M/432112345678/ZOMATO LTD/..."
         Regex("""(?i)\bUPI/(?:P2[AM]|DR|CR)/\d{6,}/([A-Za-z0-9&'._\- ]{2,40}?)(?=/|\s+not you|\s*[.,;]|\s+\d|$)"""),
         // ICICI style: "Acct XX123 debited for Rs 250.00 on 12-Nov-26; UBER INDIA credited."
         Regex("""(?i);\s*([A-Za-z0-9&'._\- ]{2,40}?)\s+credited\b"""),
-        Regex("""(?i)\bat\s+([A-Za-z0-9&'._\- ]{2,40}?)(?=\s+on\b|\s+for\b|\s+via\b|\s+ref|\s+txn|\s+avl|\s*[.,;(]|\s+\d{1,2}[-/]|$)"""),
-        Regex("""(?i)\b(?:trf to|paid to|sent to|transferred to|towards|to vpa|to)\s+(?:vpa\s+)?([A-Za-z0-9@&'._\- ]{2,40}?)(?=\s+on\b|\s+from\b|\s+ref|\s+upi|\s+via\b|\s+avl|\s+not you|\s*[.,;(]|\s+\d{1,2}[-/]|$)"""),
-        Regex("""(?i)\b(?:from|by)\s+(?:vpa\s+)?([A-Za-z0-9@&'._\- ]{2,40}?)(?=\s+on\b|\s+ref|\s+upi|\s+via\b|\s+avl|\s*[.,;(]|\s+\d{1,2}[-/]|$)"""),
-        Regex("""(?i)\binfo[:\s]+([A-Za-z0-9&'._\-/ ]{2,40}?)(?=\s*[.,;]|\s+avl|$)""")
+        Regex("""(?i)\bat\s+([A-Za-z0-9&'._\- ]{2,40}?)(?=\s+on\b|\s+for\b|\s+via\b|\s+ref|\s+txn|\s+avl|\s+(?:successful(?:ly)?|completed|success)\b|\s*[.,;(]|\s+\d{1,2}[-/]|$)"""),
+        Regex("""(?i)\b(?:trf to|paid to|sent to|transferred to|towards|to vpa|to)\s+(?:(?:the\s+)?beneficiary(?:\s*name)?\s*[:\-]?\s+)?(?:vpa\s+)?([A-Za-z0-9@&'._\- ]{2,40}?)(?=\s+on\b|\s+from\b|\s+ref|\s+upi|\s+via\b|\s+avl|\s+not you|\s+(?:successful(?:ly)?|completed|success)\b|\s*[.,;(]|\s+\d{1,2}[-/]|$)"""),
+        Regex("""(?i)\b(?:from|by)\s+(?:vpa\s+)?([A-Za-z0-9@&'._\- ]{2,40}?)(?=\s+on\b|\s+ref|\s+upi|\s+via\b|\s+avl|\s+(?:successful(?:ly)?|completed|success)\b|\s*[.,;(]|\s+\d{1,2}[-/]|$)"""),
+        Regex("""(?i)\binfo[:\s]+([A-Za-z0-9&'._\-/ ]{2,40}?)(?=\s+(?:successful(?:ly)?|completed|success)\b|\s*[.,;]|\s+avl|$)""")
     )
 
     // Phrases that look like a merchant capture but are actually the user's own account or boilerplate.
@@ -421,8 +450,12 @@ object SmsParser {
 
         if (message.isBlank()) return null
 
-        // Never store OTP or verification messages.
-        if (otpPattern.containsMatchIn(message)) return null
+        // Never store OTP or verification messages. A completed debit whose footer
+        // says "OTP is not required" is still a payment.
+        if (otpPattern.containsMatchIn(message) &&
+            !(hasCompletedMovement(message) &&
+                    (instrumentPattern.containsMatchIn(message) || isGoldInvestment(message)))
+        ) return null
 
         if (!transactionVerbPattern.containsMatchIn(message) &&
             !upiPathPattern.containsMatchIn(message) &&
@@ -626,7 +659,7 @@ object SmsParser {
     /** Returns the transaction amount and whether it was introduced by a currency symbol. */
     private fun extractAmount(message: String): Pair<Long, Boolean>? {
         for (match in currencyAmountPattern.findAll(message)) {
-            if (isBalanceAmount(message, match.range.first)) continue
+            if (isBalanceAmount(message, match.range.first) || isFeeAmount(message, match.range.first)) continue
             val minor = toMinor(match.groupValues[1]) ?: continue
             if (minor > 0) return minor to true
         }
@@ -641,7 +674,7 @@ object SmsParser {
      */
     private fun amountLooksLikeThisPayment(message: String, amountMinor: Long): Boolean {
         val amounts = currencyAmountPattern.findAll(message)
-            .filter { !isBalanceAmount(message, it.range.first) }
+            .filter { !isBalanceAmount(message, it.range.first) && !isFeeAmount(message, it.range.first) }
             .mapNotNull { toMinor(it.groupValues[1]) }
             .filter { it > 0 }
             .distinct()
@@ -695,6 +728,7 @@ object SmsParser {
             value = value.substringBefore('@')
         }
         value = value.replace(Regex("""\s+"""), " ")
+        value = value.replace(Regex("""(?i)\s+(?:successful(?:ly)?|completed|success)$"""), "")
         if (value.length < 2) return null
         if (merchantStopWords.containsMatchIn(value)) return null
         if (value.count { it.isDigit() } > value.length / 2) return null

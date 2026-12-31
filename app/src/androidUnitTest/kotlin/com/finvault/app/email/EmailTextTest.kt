@@ -316,4 +316,30 @@ class EmailTextTest {
         assertEquals("Tapri Ch", parsed.merchant)
         org.junit.Assert.assertTrue(text, parsed.confidence >= 70)
     }
+
+    @Test
+    fun completedGoldEmail_survivesReminderSubject() {
+        val text = EmailText.clean(
+            "UPI Autopay reminder",
+            "Your Kotak Bank account has been successfully debited with Rs. 100.00 on 30-12-26 " +
+                    "for UPI Autopay towards SAFE GOLD. Ref: UM no. e1b0936edc244a8fbe75e90f37fb8cc0."
+        )
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(10_000L, parsed!!.amountMinor)
+        assertEquals("TRANSFER", parsed.suggestedType)
+    }
+
+    @Test
+    fun htmlDebit_usedWhenPlainPartIsStub() {
+        val html = EmailText.htmlToText(
+            "<p>Rs.20.00 has been debited from account XX4821 to VPA chaiwala@ybl on 30-12-26.</p>" +
+                    "<p>Your UPI transaction reference number is 621847362514.</p>"
+        )
+        val body = EmailText.preferredBody("Transaction Alert", "Please view this email in HTML", html, "")
+        val parsed = SmsParser.parse(EmailText.clean("Transaction Alert", body))
+        assertNotNull(body, parsed)
+        assertEquals(2_000L, parsed!!.amountMinor)
+        assertEquals("EXPENSE", parsed.suggestedType)
+    }
 }
