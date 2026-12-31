@@ -54,7 +54,7 @@ object GmailSync {
 
     private const val KEY_LAST_ERROR = "last_error"
     private const val KEY_SYNC_VERSION = "sync_version"
-    private const val SYNC_VERSION = 18
+    private const val SYNC_VERSION = 19
     private const val KEY_LAST_SCANNED = "last_scanned"
     private const val KEY_LAST_DETECTED = "last_detected"
     private const val KEY_TOTAL_SCANNED = "total_scanned"
@@ -144,6 +144,11 @@ object GmailSync {
             if (!com.finvault.app.finance.Activation.isChosen()) return@withContext 0
             val token = silentToken(context) ?: return@withContext 0
             val p = prefs(context)
+            // A parser update must re-read mail the previous build skipped.
+            // The recent window alone will not look back past the last sync.
+            if (p.getInt(KEY_SYNC_VERSION, 1) < SYNC_VERSION) {
+                GmailSyncWorker.syncNow(context)
+            }
             val now = System.currentTimeMillis() / 1000
             val since = maxOf(p.getLong(KEY_LAST_RECENT, now - 2 * 86_400) - 3_600, trackingStartSeconds())
             val page = listPage(token, "$QUERY after:$since", null, RECENT_PAGE_SIZE)

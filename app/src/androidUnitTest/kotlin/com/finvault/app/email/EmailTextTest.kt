@@ -318,6 +318,50 @@ class EmailTextTest {
     }
 
     @Test
+    fun tapriChEmailOn31Dec_parsesAsExpense() {
+        val body = """
+            Dear ASHUTOSH VERMA,
+
+            Greetings!
+
+            Your fund transfer request through UPI has been processed successfully.
+
+            Transaction Details
+            1. Payee Name : Tapri Ch
+            2. Amount : Rs. 15.00
+            3. Channel : UPI
+            4. Transaction ID/RRN : 128073344991
+            5. Transaction Status : Success
+            6. Transaction Date and Time : 31-12-2026 17:59:40
+            7. Debit Account Number : *5589
+        """.trimIndent()
+        val text = EmailText.clean("Transaction Alert", body)
+        val parsed = SmsParser.parse(text)
+        assertNotNull(text, parsed)
+        assertEquals(1_500L, parsed!!.amountMinor)
+        assertEquals("128073344991", parsed.referenceId)
+        assertEquals("Tapri Ch", parsed.merchant)
+        assertEquals("5589", parsed.accountHint)
+        org.junit.Assert.assertTrue(parsed.confidence >= 70)
+
+        val html = EmailText.htmlToText(
+            "<p>Dear ASHUTOSH VERMA,</p><p>Greetings!</p>" +
+                    "<p>Your fund transfer request through UPI has been processed successfully.</p>" +
+                    "<table><tr><td>1. Payee Name</td><td>Tapri Ch</td></tr>" +
+                    "<tr><td>2. Amount</td><td>Rs. 15.00</td></tr>" +
+                    "<tr><td>3. Channel</td><td>UPI</td></tr>" +
+                    "<tr><td>4. Transaction ID/RRN</td><td>128073344991</td></tr>" +
+                    "<tr><td>5. Transaction Status</td><td>Success</td></tr>" +
+                    "<tr><td>6. Transaction Date and Time</td><td>31-12-2026 17:59:40</td></tr>" +
+                    "<tr><td>7. Debit Account Number</td><td>*5589</td></tr></table>"
+        )
+        val htmlParsed = SmsParser.parse(EmailText.clean("Transaction Alert", html))
+        assertNotNull(html, htmlParsed)
+        assertEquals("128073344991", htmlParsed!!.referenceId)
+        assertEquals("Tapri Ch", htmlParsed.merchant)
+    }
+
+    @Test
     fun completedGoldEmail_survivesReminderSubject() {
         val text = EmailText.clean(
             "UPI Autopay reminder",

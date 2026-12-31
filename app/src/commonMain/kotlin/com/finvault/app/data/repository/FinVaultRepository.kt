@@ -902,9 +902,15 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     command.occurredAt - window, command.occurredAt + window
                 ).firstNotNullOfOrNull { candidate ->
                     val candidateOwn = if (opposite == "INCOME") candidate.toAccountId else candidate.fromAccountId
-                    if (!isOwnAsset(candidateOwn) || candidateOwn == own) return@firstNotNullOfOrNull null
+                    if (!isOwnAsset(candidateOwn)) return@firstNotNullOfOrNull null
+                    val refMatch = referencesMatch(ref, referenceOf(candidate))
+                    // Both alerts can land on the generic Bank account when neither names the a/c.
+                    // The same UPI / IMPS reference still means one self transfer, not a debit and a credit.
+                    if (candidateOwn == own && !(own == BANK && candidateOwn == BANK && refMatch == true)) {
+                        return@firstNotNullOfOrNull null
+                    }
 
-                    when (referencesMatch(ref, referenceOf(candidate))) {
+                    when (refMatch) {
                         true -> Partner(candidate, referenceMatched = true)
                         false -> null
                         null -> {
@@ -1023,8 +1029,10 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         ).firstOrNull { candidate ->
             val waitingSide = if (sending) candidate.fromAccountId else candidate.toAccountId
             val otherSide = if (sending) candidate.toAccountId else candidate.fromAccountId
-            if (waitingSide != OTHER_OWN || otherSide == own) return@firstOrNull false
-            when (referencesMatch(posting.referenceId, referenceOf(candidate))) {
+            if (waitingSide != OTHER_OWN) return@firstOrNull false
+            val refMatch = referencesMatch(posting.referenceId, referenceOf(candidate))
+            if (otherSide == own && !(own == BANK && otherSide == BANK && refMatch == true)) return@firstOrNull false
+            when (refMatch) {
                 true -> true
                 false -> false
                 null -> kotlin.math.abs(candidate.occurredAt - transfer.occurredAt) <= SELF_TRANSFER_WINDOW
