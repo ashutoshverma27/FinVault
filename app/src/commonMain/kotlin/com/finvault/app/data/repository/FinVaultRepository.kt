@@ -143,6 +143,10 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                         } else {
                             recordInternal(ownerTransfer, item.id, "AUTO_POSTED")
                         }
+                    // The other bank may print only the first name ("From Ashutosh").
+                    // If that debit already opened a waiting self transfer, this credit completes it.
+                    transferShape(posting)?.let { completeWaitingTransfer(it, posting) } == true ->
+                        database.smsObservationDao().updateStatus(item.id, "MERGED")
                     else -> recordInternal(posting.command, item.id, "AUTO_POSTED")
                 }
             }
@@ -1015,6 +1019,24 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
         }
     }
 
+    /** Shape a debit or credit as the missing half of a waiting self transfer. */
+    private fun transferShape(posting: SmsPosting): TransactionCommand? {
+        val command = posting.command
+        val own = posting.ownAccountId
+        if (!isOwnAsset(own)) return null
+        return when (command.type) {
+            TransactionCommand.Type.EXPENSE -> command.copy(
+                type = TransactionCommand.Type.TRANSFER, title = "Self transfer",
+                fromAccountId = own, toAccountId = OTHER_OWN, categoryAccountId = null
+            )
+            TransactionCommand.Type.INCOME -> command.copy(
+                type = TransactionCommand.Type.TRANSFER, title = "Self transfer",
+                fromAccountId = OTHER_OWN, toAccountId = own, categoryAccountId = null
+            )
+            else -> null
+        }
+    }
+
     /**
      * If the other half of this self transfer was already recorded against
      * "My other accounts", fill in the real account instead of adding a second
@@ -1771,6 +1793,8 @@ class FinVaultRepository(private val database: FinVaultDatabase) {
                     } else {
                         recordInternal(ownerTransfer, smsObservationId, "POSTED")
                     }
+                transferShape(posting)?.let { completeWaitingTransfer(it, posting) } == true ->
+                    database.smsObservationDao().updateStatus(smsObservationId, "MERGED")
                 else -> recordInternal(command, smsObservationId, "POSTED")
             }
         }
